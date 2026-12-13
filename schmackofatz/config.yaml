@@ -1,0 +1,43 @@
+name: SCHMACKOFATZ
+slug: schmackofatz
+version: "1.0.0"
+description: Rezeptbibliothek des Haushalts im Bauhaus-Stil — Anmeldung mit dem Home-Assistant-Konto.
+url: https://github.com/acebarn/recipe-cards
+arch:
+  - aarch64
+boot: auto
+startup: application
+# Das Add-on wird für das Backup kurz gestoppt: SQLite im WAL-Modus ist nur im
+# Ruhezustand garantiert konsistent zu kopieren.
+backup: cold
+# /config = /addon_configs/<repo>_schmackofatz (per Samba erreichbar): dort liegen
+# rclone.conf und, für die einmalige Wiederherstellung, der Ordner restore/.
+map:
+  - addon_config:rw
+# Die App selbst kennt kein TLS. Das Tailscale-Add-on veröffentlicht diesen Port
+# als Tailscale Service (svc:schmackofatz) mit HTTPS im Tailnet.
+ports:
+  3000/tcp: 3000
+ports_description:
+  3000/tcp: Web-App (wird vom Tailscale-Add-on veröffentlicht)
+watchdog: http://[HOST]:[PORT:3000]/login
+options:
+  origin: https://schmackofatz.tail75f7a2.ts.net
+  ha_external_url: ""
+  google_client_id: ""
+  google_client_secret: ""
+  gemini_api_key: ""
+  cloudflare_account_id: ""
+  cloudflare_api_token: ""
+  drive_sync: false
+  drive_folder: Rezepte
+schema:
+  origin: url
+  ha_external_url: url
+  google_client_id: str?
+  google_client_secret: password?
+  gemini_api_key: password?
+  cloudflare_account_id: str?
+  cloudflare_api_token: password?
+  drive_sync: bool
+  drive_folder: str

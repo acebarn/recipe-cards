@@ -5,9 +5,10 @@ Link, Text), in einer durchsuchbaren Bibliothek verwalten und als druckfertige
 **A5-Rezeptkarten (Querformat, via [Typst](https://typst.app))** mit KI-Aquarell-Symbol
 rendern. Dazu Einkaufsliste, Wochenplan, Vorratskammer und ein Statistik-Dashboard.
 
-Die App läuft als **SvelteKit-Server** (Node-Adapter) mit **SQLite**-Bibliothek hinter
-Google-Login. Eine optionale **Google-Drive-Sicherung** (rclone) hält Markdown + PDFs
-gespiegelt.
+Die App läuft als **Home-Assistant-Add-on** auf dem Raspberry Pi: ein **SvelteKit-Server**
+(Node-Adapter) mit **SQLite**-Bibliothek, Anmeldung mit dem **Home-Assistant-Konto**,
+erreichbar im Tailnet. Ein optionaler **Google-Drive-Spiegel** (rclone) hält Markdown + PDFs
+lesbar vor; gesichert wird über die HA-Backups.
 
 ---
 
@@ -34,8 +35,10 @@ gespiegelt.
   Zwischendurch) einplanen, auch wiederkehrend.
 
 **Verwaltung**
-- **Google-Login** mit Allowlist und Rollen (Owner/Admin/Mitglied); neue Nutzer landen
-  in „ausstehend" bis zur Freigabe. Benutzerverwaltung unter `/admin/members`.
+- **Anmeldung mit Home Assistant**: Jedes HA-Konto des Haushalts kommt herein, die
+  Rolle (Owner/Admin/Mitglied) folgt den HA-Rechten. Unter `/admin/members` lassen sich
+  Konten sperren.
+- **Rückmeldungen** (`/feedback`): Fehler, Wünsche, Lob — gelesen unter `/admin/rueckmeldungen`.
 - **Einstellungen** (`/einstellungen`): Bring-Konto, Google-Kalender, Inventar an/aus,
   Haushalt, Benutzerverwaltung.
 - **Statistik-Dashboard** (`/statistik`): Rezepte nach Kategorie, nach Land
@@ -47,7 +50,7 @@ gespiegelt.
 
 - **SvelteKit 2 / Svelte 5** (Runes), `@sveltejs/adapter-node`
 - **SQLite** via `better-sqlite3` (WAL), Schema über eingebettete Migrationen
-- **@auth/sveltekit** (Google OAuth)
+- Anmeldung per **Home-Assistant-OAuth**, Sitzungen in SQLite
 - **Typst** für das PDF-Rendering der Karten, **Cloudflare Workers AI (FLUX)** für die Aquarell-Bilder,
   **Google Gemini** für den Import
 - **bring-shopping** (Bring!), Google-Calendar-REST, **rclone** (Drive-Sicherung)
@@ -65,8 +68,8 @@ cp .env.example .env        # Keys/Secrets eintragen (siehe unten)
 npm run dev                 # http://localhost:5173
 ```
 
-**Login ohne Google (nur lokal):** Mit `RECIPE_DEV_USER=<mail einer existierenden,
-freigegebenen DB-Mail>` wird der OAuth-Flow umgangen. Da Vite `.env` nicht ins echte
+**Ohne Home Assistant (nur lokal):** Mit `RECIPE_DEV_USER=<mail einer existierenden,
+freigegebenen DB-Mail>` wird die Anmeldung umgangen. Da Vite `.env` nicht ins echte
 `process.env` legt, beim Start direkt voranstellen:
 
 ```bash
@@ -80,19 +83,21 @@ Weitere Befehle: `npm run build` / `npm run preview` (Produktion), `npm run chec
 
 | Variable | Zweck |
 |----------|-------|
-| `AUTH_SECRET` | Auth.js-Secret (`openssl rand -base64 32`) |
-| `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | Google-OAuth-Client (Web) |
-| `ORIGIN` | öffentliche URL (hinter Proxy nötig, z. B. für Callbacks) |
+| `AUTH_SECRET` | Schlüssel für verschlüsselte Bring-/Google-Geheimnisse — nie wechseln |
+| `ORIGIN` | URL der App: client_id gegenüber HA und Basis der Callbacks |
+| `HA_EXTERNAL_URL` | HA-Adresse, wie der Browser sie erreicht (Anmeldeseite) |
+| `HA_INTERNAL_URL` | HA-Adresse für den Server (Add-on: `http://homeassistant:8123`; leer = extern) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | OAuth-Client „Web", nur für den Kalender |
 | `GEMINI_API_KEY` | Rezept-Import (Gemini) |
 | `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` | Aquarell-Bildgenerierung (Workers AI, FLUX schnell) |
 | `RECIPE_DB_PATH` | Pfad zur SQLite-DB (Standard `<root>/data/library.db`) |
 | `RECIPE_PROJECT_ROOT` | Root für Typst/Assets (im Container `/app`) |
 | `RECIPE_SYNC` | `1` aktiviert den Drive-Sync-Worker (sonst aus) |
 | `DRIVE_REMOTE` / `DRIVE_FOLDER` | rclone-Remote bzw. Drive-Ordner (Standard `drive` / `Rezepte`) |
-| `RECIPE_DEV_USER` | nur lokal: OAuth-Bypass |
+| `RECIPE_DEV_USER` | nur lokal: Anmeldung umgehen |
 
-Für die Kalenderfunktion müssen am OAuth-Client zusätzlich die Scopes
-`calendar.events` + `calendar.readonly` freigegeben sein.
+Für den Kalender braucht der OAuth-Client die Scopes `calendar.events` +
+`calendar.readonly` und die Redirect-URI `<ORIGIN>/kalender/callback`.
 
 ---
 
@@ -159,28 +164,21 @@ sonst aus dem Bild, sonst deterministisch aus dem Titel. Voraussetzung fürs Ren
 
 ---
 
-## Deployment (VPS, Docker)
+## Betrieb (Home-Assistant-Add-on)
 
-Die Web-App läuft als Container hinter **nginx** (Reverse-Proxy, siehe
-[`deploy/nginx-recipes.conf`](deploy/nginx-recipes.conf)). Der Drive-Sync-Worker läuft
-mit `RECIPE_SYNC=1`. Konfiguration liegt **außerhalb** des Repos in
-`/opt/recipe-cards/web.env` (Secrets, mode 600).
+Das Repo ist zugleich ein Add-on-Repository (`repository.yaml`, Add-on im Ordner
+[`schmackofatz/`](schmackofatz/)). In Home Assistant unter *Add-ons → Store →
+Repositories* `https://github.com/acebarn/recipe-cards` hinzufügen und
+**SCHMACKOFATZ** installieren. Das Image klont beim Bauen `main` und baut auf dem Pi.
+Einrichtung, Wiederherstellung und Backup: siehe [`schmackofatz/DOCS.md`](schmackofatz/DOCS.md).
 
-Im Repo-Verzeichnis auf dem Server (`/opt/recipe-cards/app`):
-
-```bash
-git pull --ff-only
-DOCKER_BUILDKIT=0 docker build -t recipe-web:latest .   # buildx zu alt für compose-build
-docker compose up -d
-```
-
-Migrationen laufen automatisch beim Start. Details zu Volumes/Env: siehe
-[`docker-compose.yml`](docker-compose.yml).
+**Update:** Änderungen auf `main` pushen, `version` in `schmackofatz/config.yaml`
+erhöhen — HA bietet dann das Update an und baut neu. Migrationen laufen beim Start.
 
 ### Google-Drive-Sicherung (optional)
 
 Bei aktivem Worker (`RECIPE_SYNC=1`) werden Rezepte (`.md`) und PDFs nach Kategorie in
-Drive gespiegelt (per **rclone**, Remote-Config unter `~/.config/rclone`):
+Drive gespiegelt (per **rclone**, im Add-on mit `/addon_configs/…/rclone.conf`):
 
 ```
 Rezepte/
@@ -194,8 +192,8 @@ Rezepte/
 
 ```
 src/routes/        SvelteKit-Seiten (Bibliothek, Rezept, Import, Inventar, Wochenplan,
-                   Einkaufsliste, Statistik, Einstellungen, Admin, Login/Pending)
-src/auth.ts        Google-OAuth (Auth.js)
+                   Einkaufsliste, Statistik, Einstellungen, Admin, Login,
+                   auth/ (HA-Anmeldung), kalender/verbinden (Google-OAuth))
 core/              Domänenlogik: Parser, Skalierung, Theming, Render, Heuristiken
 core/services/     DB + Migrationen, Bibliothek, Import, Bilder, Bring, Kalender,
                    Inventar, Drive-Sync, Nutzer
@@ -203,6 +201,6 @@ templates/         card.typ – Typst-Layout der Rezeptkarte
 fonts/             gebündelte Schrift (Jost, OFL)
 scripts/           Wartungsskripte gegen die DB (seed, backfills, Bilder, Icons)
 assets/            generierte Aquarell-Symbole (Cache)
-deploy/            nginx-Konfiguration
-Dockerfile, docker-compose.yml
+schmackofatz/      Home-Assistant-Add-on (config.yaml, Dockerfile, run.sh, DOCS.md)
+repository.yaml    macht das Repo zum Add-on-Repository
 ```

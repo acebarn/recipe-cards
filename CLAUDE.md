@@ -1,7 +1,8 @@
 # SCHMACKOFATZ — Arbeitskontext
 
 Selbst-gehostete Rezept-Web-App im Bauhaus-Stil für einen Familienhaushalt.
-Live unter <https://recipes.alessiobisgen.de> (4 Nutzer, 64 Rezepte). Der README
+Läuft als **Home-Assistant-Add-on auf dem Raspberry Pi 5**, erreichbar nur im
+Tailnet unter <https://schmackofatz.tail75f7a2.ts.net> (91 Rezepte). Der README
 beschreibt die Funktionen; diese Datei hält fest, was man beim Arbeiten am Code
 wissen muss und nicht aus ihm ablesen kann.
 
@@ -13,20 +14,22 @@ alles auf Deutsch. Englisch nur in `image_subject` (Prompt für die Bildgenerier
 **SQLite ist die Quelle der Wahrheit** (`library.db`, better-sqlite3, WAL). Google
 Drive ist ein *einseitiger* Backup-Mirror: der Sync-Worker schreibt Markdown + PDF
 dorthin (inkl. Lösch-Propagierung), liest aber nie zurück. Die App ist ein
-SvelteKit-Server (adapter-node) hinter Google-OAuth mit Allowlist; externe Dienste
+SvelteKit-Server (adapter-node); angemeldet wird mit dem Home-Assistant-Konto,
+Google nur noch für den Kalender. Externe Dienste
 sind Gemini (Import), Cloudflare Workers AI (Aquarell-Bilder), Typst (PDF-Karten), Bring
 (Einkaufsliste) und Google Calendar (Wochenplan).
 
 ```
 src/routes/        Seiten (Bibliothek, Rezept, /add, Inventar, Wochenplan,
-                   Einkaufsliste, Statistik, Einstellungen, Admin, Login/Pending)
-src/hooks.server.ts  Auth-Gate + Worker-Start + Crash-Guard
-src/auth.ts        Google-OAuth (Auth.js), Scopes inkl. Kalender
+                   Einkaufsliste, Statistik, Einstellungen, Admin, Login,
+                   auth/ha/* (HA-Anmeldung), kalender/verbinden (Google-OAuth))
+src/hooks.server.ts  Auth-Gate (Sitzungs-Cookie) + Worker-Start + Crash-Guard
 core/              Domänenlogik (Parser, Skalierung, Theming, Typst-Render)
 core/services/     DB + Migrationen, Bibliothek, Import(-Queue), Bilder, Bring,
                    Kalender, Inventar, Drive-Sync, Nutzer, Statistik
 scripts/           nur noch Wartungsläufe gegen die DB (seed, Backfills, Icons)
 templates/card.typ Typst-Layout der Rezeptkarte; fonts/ = gebündelte Jost
+schmackofatz/      das HA-Add-on (config.yaml, Dockerfile, run.sh, DOCS.md)
 ```
 
 `$core` ist der Import-Alias für `core/` (in `svelte.config.js`).
@@ -38,7 +41,7 @@ Drei Orte, klare Rollen:
 | Ort | Inhalt |
 |-----|--------|
 | SQLite `library.db` | Rezept doppelt: in Spalten (`ingredients_json`, `steps_json`, …) für UI/Suche **und** als `markdown_body` (Round-Trip-Original) |
-| `web-data/assets/` | die Aquarell-Bilder als Dateien — Typst greift beim Rendern darauf zu |
+| `<projectRoot>/assets/` | die Aquarell-Bilder als Dateien — Typst greift beim Rendern darauf zu (im Add-on `/data/root/assets`) |
 | Drive `Rezepte/{md,pdf,assets}/` | einseitiger Backup-Spiegel |
 
 **In die DB** wird synchron im Request geschrieben (better-sqlite3 ist synchron):
@@ -60,7 +63,23 @@ Abruf frisch nach `tmp` und löscht sofort; der Sync-Worker rendert seine eigene
 Kopie für Drive.
 
 **Dominierend ist SQLite.** Drive wird im Betrieb *nie* gelesen — der einzige
-Rückweg ist `npm run seed` als manuelle Wiederherstellung.
+Rückweg ist der Seed (`scripts/seed-from-drive.ts`, im Add-on automatisch über
+`/config/restore/`). Die eigentliche Sicherung von DB *und* Bildern ist seit dem
+Umzug das HA-Backup (`backup: cold`).
+
+### Anmeldung
+
+Home Assistant spricht OAuth2 im IndieAuth-Stil: `client_id` ist `ORIGIN/`, keine
+Registrierung, die `redirect_uri` muss auf demselben Host liegen. Die App holt nur
+die Identität (`auth/current_user` — gibt es **nur per WebSocket**) und widerruft
+das HA-Token sofort. Sitzungen liegen in der Tabelle `sessions` (30 Tage), damit
+Sperren und Abmelden sofort wirken. Jedes HA-Konto ist freigegeben, die Rolle
+folgt HA bei jeder Anmeldung; die App kann nur sperren. Reine HA-Konten tragen
+eine Platzhalter-Mail `ha-<id>@ha.local` (`users.email` ist NOT NULL). Der erste
+HA-Owner übernimmt die Seed-Owner-Zeile samt `created_by` der Rezepte.
+
+Der Kalender ist davon getrennt: `/kalender/verbinden` → Google → `/kalender/callback`,
+Tokens verschlüsselt in `google_tokens` (Schlüssel `AUTH_SECRET`).
 
 ### Nutzungsmessung
 
@@ -89,56 +108,52 @@ Auswertung aggregiert.
 ## Lokal arbeiten
 
 ```bash
-RECIPE_DEV_USER=alessio.bisgen@gmail.com npm run dev   # OAuth-Bypass, Port 5173
+RECIPE_DEV_USER=alessio.bisgen@gmail.com npm run dev   # Anmeldung umgehen, Port 5173
 npm run check    # svelte-check — Ziel bleibt 0 Fehler / 0 Warnungen
 npm run build    # Produktionsbuild (adapter-node)
 ```
 
 Vite legt `.env` nicht in `process.env` — Variablen beim Start voranstellen.
 `RECIPE_DEV_USER` muss auf eine **existierende, freigegebene** Mail in der DB zeigen.
+Den echten HA-Login lokal testen: `ORIGIN=http://localhost:<port>` und
+`HA_EXTERNAL_URL=http://192.168.1.93:8123` — HA akzeptiert localhost als client_id.
 
 `svelte-check` erfasst `scripts/` nicht (sie hängen nicht an `src/`). Nach
 Änderungen dort zusätzlich prüfen:
 
 ```bash
-npx tsc --noEmit --allowImportingTsExtensions --moduleResolution bundler \
-  --module esnext --target es2023 --strict --skipLibCheck scripts/*.ts
+npx tsc --noEmit --ignoreConfig --allowImportingTsExtensions --moduleResolution bundler \
+  --module esnext --target es2023 --strict --skipLibCheck --types node scripts/*.ts
 ```
 
-## Deployment (VPS)
+## Betrieb (Home-Assistant-Add-on)
 
-SSH-Zugang besteht als Host-Alias `server` — serverseitige Fixes selbst erledigen,
-nicht davon ausgehen, man käme nicht dran. Vor dem Editieren von Configs ein `.bak`
-anlegen, Secrets in Ausgaben maskieren.
+Der VPS ist seit Dezember abgebaut; die App läuft als lokales Add-on auf dem Pi
+(HAOS, aarch64, 8 GB). Das Repo ist selbst ein Add-on-Repository
+(`repository.yaml` + Ordner `schmackofatz/`). Update = auf `main` pushen und
+`version` in `schmackofatz/config.yaml` erhöhen; HA baut dann auf dem Pi neu.
 
-```bash
-git push origin main                                    # main ist kanonisch
-ssh server 'cd /opt/recipe-cards/app && git pull --ff-only \
-  && DOCKER_BUILDKIT=0 docker build -t recipe-web:latest . \
-  && docker compose up -d web'
-```
-
-`DOCKER_BUILDKIT=0` ist nötig, weil buildx auf dem Server zu alt für
-`compose build` ist. Migrationen laufen beim Start automatisch.
-
-| Was | Wo auf dem Server |
-|-----|-------------------|
-| Repo | `/opt/recipe-cards/app` (Branch `main`) |
-| Secrets | `/opt/recipe-cards/web.env` (mode 600), u.a. `BODY_SIZE_LIMIT=25M` |
-| DB | `/opt/recipe-cards/web-data/library.db` |
-| Bilder | `/opt/recipe-cards/web-data/assets` (34 MB) |
-| rclone | `/opt/recipe-cards/data/rclone/rclone.conf` |
-| nginx | aus `deploy/nginx-recipes.conf`, CF-Origin-Cert unter `/etc/ssl/cf-origin/` |
-
-Davor: Cloudflare (Full-strict) → nginx → Container `recipe-web` auf
-`127.0.0.1:3000`. Reine Env-Änderungen brauchen keinen Rebuild, nur
-`docker compose up -d web`.
+- **Der Add-on-Build sieht nur den Ordner `schmackofatz/`** — deshalb klont das
+  Dockerfile den Code von GitHub (Repo ist öffentlich). Lokaler Testbau ohne Push:
+  `git daemon --export-all --base-path=~/Projects/claude …` starten und
+  `DOCKER_BUILDKIT=0 docker build --build-arg APP_REPO=git://host.docker.internal/schmackofatz schmackofatz/`.
+  `/data` mit `options.json` und `/config` per `-v` einhängen.
+- **Typst löst Symlinks auf** und weist Dateien außerhalb von `--root` ab. Darum ist
+  der Projekt-Root im Add-on `/data/root` mit echtem `assets/`; `run.sh` kopiert
+  `templates/` und `fonts/` bei jedem Start frisch hinein.
+- **Erreichbarkeit:** Das Add-on öffnet Port 3000 am Host; das vorhandene
+  Tailscale-Add-on veröffentlicht ihn als Tailscale Service `svc:schmackofatz`
+  (HTTPS). Kein eigenes tailscaled im Container.
+- `AUTH_SECRET` erzeugt `run.sh` einmalig nach `/data/auth_secret` — geht er
+  verloren, sind alle Bring-/Kalender-Verknüpfungen unlesbar.
+- rclone-Konfiguration: `/addon_configs/<repo>_schmackofatz/rclone.conf`
+  (im Container `/config`). Die geteilte rclone-client_id läuft 2026 aus.
 
 ## Bildgenerierung
 
 Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`, kostenloses
 Tageskontingent), Variablen `CLOUDFLARE_ACCOUNT_ID` und `CLOUDFLARE_API_TOKEN`
-in `web.env`. Zuvor Pixazo — dessen Guthaben war leer (HTTP 403). Das Modell
+in den Add-on-Optionen. Zuvor Pixazo — dessen Guthaben war leer (HTTP 403). Das Modell
 nimmt **keinen `seed`** an (HTTP 400); jeder Aufruf liefert ein neues Bild.
 
 ## Feedback
@@ -177,40 +192,32 @@ deshalb `window.fetch` künstlich verzögern, statt einen langsamen Server zu ba
 
 ## Konventionen
 
-- **Migrationen sind append-only.** Neue mit nächster id (`010_…`) ans Ende von
+- **Migrationen sind append-only.** Neue mit nächster id (`013_…`) ans Ende von
   `core/services/migrations.ts` hängen — eingebettete SQL-Strings, bewusst keine
   losen `.sql`-Dateien (Vite kopiert sie nicht ins Bundle).
 - **Keine Tests im Projekt.** Änderungen werden über `npm run check`, `npm run build`
   und einen gezielten Smoke-Test gegen den gebauten Server verifiziert (Server mit
   eigener `RECIPE_DB_PATH` starten, nicht gegen die echte DB testen).
-- **Trunk-based:** alles landet auf `main`, der Server zieht `main`.
+- **Trunk-based:** alles landet auf `main`, das Add-on baut aus `main`.
 - Kommentare erklären das *Warum*, nicht das Was; sie sind im Bestand deutsch und
   ganzsätzig.
 
-## Ist-Zustand (Stand 2026-09-04)
+## Ist-Zustand (Stand 2026-12-13)
 
-Alles geprüft und grün: `svelte-check` 0/0, Build läuft, Container up, Seite
-antwortet, Drive-Sync aktiv, rclone erreichbar, Import-Queue leer. **64 Rezepte /
-64 Bilder, `sync_queue` ohne Fehler, keine soft-gelöschten Zeilen** — die zwei
-Alt-Löschungen aus Juni und drei verwaiste Bild-Zeilen wurden am 04.09. bereinigt
-(DB-Backup: `/opt/recipe-cards/web-data/library-backup-2026-09-04.db`, die
-Bilddateien liegen unter `web-data/assets-verwaist-2026-09-04/`).
+**Umzug VPS → Pi in Arbeit.** Der VPS wurde abgebaut, `library.db` ist verloren
+(Nutzer, Inventar, Bring-/Kalender-Verknüpfungen, Statistik, Feedback). Erhalten
+ist der Drive-Spiegel, lokal gesichert unter
+`~/Projects/claude/vserver/backup/schmackofatz-drive-2026-12-13/` (91 md / pdf /
+Bilder + `md-lsjson.json` mit den Drive-Erstellzeiten). Lokaler Testbau des
+Add-ons mit dieser Sicherung: 91 Rezepte, 91 Bilder, 91 Originalzeiten, PDF ok.
 
-Der Drive-Spiegel ist seit 04.09. **vollständig: 64 md / 64 pdf / 64 Bilder.**
-Vorher fehlten 21 Bilder (und die zugehörigen PDFs waren unbebildert), weil der
-Upsert beim Import lief, bevor die Bildgenerierung fertig war — behoben in
-`image-store.ts` (Commit `87cb45f`), die Altfälle wurden über die normale
-sync_queue nachgezogen.
+Auf dem Code-Stand erledigt: Telegram ausgebaut (`62b899d`), Anmeldung über HA
+statt Google (`e828e73`), Seed nimmt den Slug aus dem Dateinamen und die Zeiten
+aus Drive (`a091f6e`), Add-on angelegt. Altes Add-on `local_recipe_bot` liegt
+noch gestoppt auf dem Pi.
 
 Noch offen: **`purgeRecipe()` räumt die `images`-Tabelle nicht mit ab** — beim
-endgültigen Löschen eines Rezepts bleiben Bild-Zeile und Asset-Datei liegen (so
-sind die drei Waisen entstanden).
-
-Frisch bereinigt (Commit `c0bec89`): **Telegram-Bot, datei-basierte CLI und
-Alt-Artefakte sind entfernt** (`scripts/bot.ts`, `cli.ts`, `add.ts`, `refresh.ts`,
-`import-photo.ts`, `gen-images.ts`, `core/filter.ts`, `recipes/`, `recipe-bot/`,
-`repository.yaml`, der `bot`-Service in `docker-compose.yml`). Der Bot-Container
-ist vom VPS entfernt.
+endgültigen Löschen eines Rezepts bleiben Bild-Zeile und Asset-Datei liegen.
 
 ## Offene Punkte
 
@@ -234,18 +241,20 @@ ist vom VPS entfernt.
 - **Gemini Free-Tier-Tagescap:** Importe scheitern bei Erschöpfung (der Auto-Retry
   aus `import-queue.ts` fängt es ab, löst es aber nicht). Billing am Google-Key
   aktivieren.
-- **`library.db` hat kein Backup.** Nach Drive gehen nur md, pdf und Bilder —
-  die Datenbank selbst nicht. Nutzer, Inventar, Bring-/Kalender-Verknüpfungen und
-  jetzt auch die Nutzungs-Events existieren nur einmal. Einzige Sicherung ist der
-  manuelle Stand `/opt/recipe-cards/web-data/library-backup-2026-09-04.db`. Eine
-  nächtliche Sicherung nach Drive wäre der nächste sinnvolle Schritt.
+- **HA meldet „no_current_backup"** (Stand 13.12.), obwohl das Google-Drive-
+  Backup-Add-on läuft. Solange das so ist, ist auch SCHMACKOFATZ ungesichert.
+- **Google-OAuth-Client im Status „Testing"?** Dann verfallen Kalender-Tokens nach
+  7 Tagen — vor der Inbetriebnahme prüfen.
+- **Schritt→Zutat-Zuordnung fehlt nach dem Restore.** `node scripts/map-steps-db.ts`
+  braucht Zugriff auf den Container (Gemini-Key gesetzt); noch nicht gelaufen.
 - **`users.telegram_id` und `feedback.notified` bleiben ungenutzt im Schema** —
   SQLite kann die UNIQUE-Spalte nicht droppen, Migrationen sind append-only.
 
 ## Aktueller Fokus
 
-**Stabilität & Wartung** — Crash-Ursache dingfest machen, Betrieb absichern,
-Altlasten abbauen. Neue Features erst danach.
+**Umzug auf den Pi abschließen** — Add-on installieren, Tailscale Service und
+Optionen einrichten, Bibliothek wiederherstellen, HA-Backup reparieren. Danach
+wieder Stabilität & Wartung.
 
 ## Diese Datei pflegen
 
