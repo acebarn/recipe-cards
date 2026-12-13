@@ -5,7 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { prettyCategory } from "../core/category.ts";
@@ -18,6 +18,7 @@ import { findRecipeFiles } from "../core/scan.ts";
 const PROJECT_ROOT = getProjectRoot(resolve(dirname(fileURLToPath(import.meta.url)), ".."));
 const DEFAULT_OWNER = "alessio.bisgen@gmail.com";
 const IMG_EXT = ["jpg", "jpeg", "png", "webp"];
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 function printHelp(): void {
   console.log(`seed-from-drive — bestehende Rezepte in die SQLite-Bibliothek laden
@@ -30,9 +31,15 @@ Optionen:
   --from-drive         Markdown + Assets per rclone aus Drive holen und seeden
   --drive-remote <r>   rclone-Remote (Standard: $DRIVE_REMOTE oder "drive")
   --drive-folder <f>   Drive-Wurzelordner (Standard: $DRIVE_FOLDER oder "Rezepte")
+  --created-times <f>  Ausgabe von \`rclone lsjson -M -R --files-only <remote>:Rezepte/md\`:
+                       übernimmt Anlage- (btime) und Änderungszeit aus Drive
   --owner <email>      Owner-E-Mail als created_by (Standard: ${DEFAULT_OWNER})
   --db <pfad>          DB-Pfad (sonst $RECIPE_DB_PATH bzw. <projectRoot>/data/library.db)
   -h, --help           diese Hilfe
+
+Der Slug kommt aus dem Dateinamen — das ist der ursprüngliche Slug, unter dem
+auch das Bild liegt. Nur wenn der Name kein gültiger Slug ist, wird er aus dem
+Titel gebildet.
 
 Idempotent: erneute Läufe aktualisieren bestehende Rezepte (Schlüssel = slug).`);
 }
@@ -57,6 +64,7 @@ async function main(): Promise<void> {
       "drive-remote": { type: "string" },
       "drive-folder": { type: "string" },
       owner: { type: "string" },
+      "created-times": { type: "string" },
       db: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
@@ -97,6 +105,22 @@ async function main(): Promise<void> {
   const { ensureOwner } = await import("../core/services/users.ts");
   const owner = ensureOwner(values.owner ?? DEFAULT_OWNER);
 
+  // Dateiname → Zeiten aus Drive (rclone lsjson -M). btime ist die Anlage beim
+  // ersten Upload, also kurz nach dem Import in die App.
+  const times = new Map<string, { created: string; modified?: string }>();
+  if (values["created-times"]) {
+    const entries = JSON.parse(readFileSync(resolve(values["created-times"]), "utf8")) as {
+      Name: string;
+      ModTime?: string;
+      Metadata?: { btime?: string };
+    }[];
+    for (const e of entries) {
+      const created = e.Metadata?.btime ?? e.ModTime;
+      if (created) times.set(e.Name, { created, modified: e.ModTime });
+    }
+  }
+  let withTimes = 0;
+
   const files = findRecipeFiles(recipesRoot);
   const seen = new Map<string, number>();
   let seeded = 0;
@@ -125,8 +149,11 @@ async function main(): Promise<void> {
     const category = recipe.meta.category || prettyCategory(categoryDir) || undefined;
     recipe.meta.category = category;
 
-    // Slug stabil + innerhalb des Laufs eindeutig (deterministisch über sortierte Reihenfolge).
-    const base = slugify(recipe);
+    // Slug aus dem Dateinamen: Wurde ein Rezept umbenannt, trägt die Datei
+    // weiterhin den ursprünglichen Slug — und unter dem liegt auch das Bild.
+    // Innerhalb des Laufs eindeutig (deterministisch über sortierte Reihenfolge).
+    const fileSlug = basename(file, ".md");
+    const base = SLUG_RE.test(fileSlug) ? fileSlug : slugify(recipe);
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
     const slug = n === 1 ? base : `${base}-${n}`;
@@ -134,6 +161,12 @@ async function main(): Promise<void> {
     const markdownBody = readFileSync(file, "utf8");
     lib.upsertRecipeBySlug({ recipe, markdownBody, slug, categoryDir, createdBy: owner.id });
     seeded++;
+
+    const t = times.get(basename(file));
+    if (t) {
+      lib.restoreTimestamps(slug, t.created, t.modified);
+      withTimes++;
+    }
 
     // Vorhandenes Aquarell-Bild per Slug zuordnen.
     const imgExt = IMG_EXT.find((e) => existsSync(join(assetsDir, `${slug}.${e}`)));
@@ -144,7 +177,8 @@ async function main(): Promise<void> {
   }
 
   console.error(
-    `\nFertig: ${seeded} Rezepte geseedet (${withImage} mit Bild), ${skipped} übersprungen, ${failed} fehlgeschlagen.`,
+    `\nFertig: ${seeded} Rezepte geseedet (${withImage} mit Bild, ${withTimes} mit Drive-Zeiten), ` +
+      `${skipped} übersprungen, ${failed} fehlgeschlagen.`,
   );
   console.error(`Bibliothek enthält jetzt ${lib.listRecipes().length} Rezepte.`);
   if (failed > 0) process.exitCode = 1;

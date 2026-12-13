@@ -267,6 +267,20 @@ export function upsertRecipeBySlug(input: RecipeInput): StoredRecipe {
   return insertRecipe(input);
 }
 
+/**
+ * Setzt Anlage- und Änderungszeit nachträglich — nur für die Wiederherstellung
+ * aus dem Drive-Spiegel. Ohne das stünde jedes Rezept auf „jetzt", und die
+ * „Neu"-Leiste zeigte die ganze Bibliothek.
+ */
+export function restoreTimestamps(slug: string, createdAt: string, lastModified?: string): void {
+  getDb()
+    .prepare(
+      `UPDATE recipes SET created_at = @created_at, last_modified = COALESCE(@last_modified, last_modified)
+        WHERE slug = @slug AND deleted_at IS NULL`,
+    )
+    .run({ slug, created_at: createdAt, last_modified: lastModified ?? null });
+}
+
 export interface DeletedRecipeRef {
   slug: string;
   categoryDir?: string;
