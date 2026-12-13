@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Ladeanzeige für Aktionen, die auf etwas Langsames warten (Gemini-Import,
-   * Bildgenerierung, Bring, Kalender, Typst-Render, Telegram).
+   * Bildgenerierung, Bring, Kalender, Typst-Render).
    *
    * Bewusst schlicht und in der Bauhaus-Sprache der App: ein rotierender Bogen
    * in der aktuellen Textfarbe, damit er in hellen wie dunklen Knöpfen sitzt.

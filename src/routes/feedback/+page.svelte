@@ -8,8 +8,7 @@
 
   // Kategorie erst wählen, dann schreiben — der Weg soll auf einen Blick klar sein.
   let gewaehlt = $state<string | null>(null);
-  // Der Versand wartet auf Telegram (bis zu 10s Timeout) — ohne Anzeige waere
-  // unklar, ob der Klick angekommen ist.
+  // Ohne Anzeige wäre bei langsamer Verbindung unklar, ob der Klick angekommen ist.
   let sendet = $state(false);
   const senden = () => {
     sendet = true;
@@ -43,8 +42,8 @@
   </section>
 {:else}
   <p class="lead">
-    Was ist dir aufgefallen, {data.name}? Wähle zuerst, worum es geht — die Meldung geht direkt
-    an die Betreuer der App.
+    Was ist dir aufgefallen, {data.name}? Wähle zuerst, worum es geht — die Meldung landet bei
+    den Betreuern der App.
   </p>
 
   <form method="POST" use:enhance={senden}>

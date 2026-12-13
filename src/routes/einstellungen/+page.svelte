@@ -90,16 +90,14 @@
   </a>
 
   {#if data.isAdmin}
-    <a class="setting" href="/admin/benachrichtigungen">
-      <span class="ic">🔔</span>
+    <a class="setting" href="/admin/rueckmeldungen">
+      <span class="ic">📥</span>
       <span class="body">
-        <span class="t">Benachrichtigungen</span>
-        <span class="d">Telegram-Empfänger für Freigabe-Anfragen und Rückmeldungen.</span>
+        <span class="t">Rückmeldungen</span>
+        <span class="d">Fehler, Wünsche und Lob aus der App lesen und abhaken.</span>
       </span>
-      <span class="status" class:on={data.notifyTargets > 0}>
-        {data.notifyTargets > 0
-          ? `${data.notifyTargets} Empfänger`
-          : "keiner"}
+      <span class="status" class:on={data.openFeedback > 0}>
+        {data.openFeedback > 0 ? `${data.openFeedback} offen` : "nichts offen"}
       </span>
       <span class="arrow">→</span>
     </a>

@@ -1,5 +1,4 @@
 import { CATEGORIES, isCategory, submitFeedback } from "$core/services/feedback.ts";
-import { listTargets } from "$core/services/notify/targets.ts";
 import { error, fail } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -26,23 +25,12 @@ export const actions: Actions = {
       return fail(400, { error: "Bitte fasse dich etwas kürzer (max. 2000 Zeichen).", category });
     }
 
-    const { notified } = await submitFeedback({
+    submitFeedback({
       userId: user.id,
-      authorName: user.name ?? user.email,
       category,
       message,
       page,
     });
-
-    // Ehrlich bleiben: gespeichert ist es immer, zugestellt nicht unbedingt.
-    // Die drei Fälle auseinanderhalten, sonst steht da etwas Falsches.
-    const empfaenger = listTargets().length;
-    const hinweis =
-      notified > 0
-        ? "Danke! Deine Rückmeldung ist angekommen."
-        : empfaenger === 0
-          ? "Danke! Gespeichert — es ist allerdings niemand für Benachrichtigungen eingetragen."
-          : "Danke! Gespeichert — die Benachrichtigung kam gerade nicht durch, gelesen wird sie trotzdem.";
-    return { ok: true, hinweis };
+    return { ok: true, hinweis: "Danke! Deine Rückmeldung ist gespeichert." };
   },
 };

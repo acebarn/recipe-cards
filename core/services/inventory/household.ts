@@ -68,7 +68,7 @@ export function listMembers(householdId: number): Member[] {
 
 /**
  * Registrierte, freigegebene Nutzer, die dem Haushalt hinzugefügt werden können
- * (nicht bereits Mitglied, nicht der Aufrufer, keine Bot-/Telegram-Konten).
+ * (nicht bereits Mitglied, nicht der Aufrufer, keine Alt-Konten aus der Bot-Zeit unter @bot.local).
  */
 export function listAddableUsers(actorId: number): Member[] {
   const householdId = getHouseholdId(actorId);

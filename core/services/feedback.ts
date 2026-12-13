@@ -1,10 +1,8 @@
 // Rückmeldungen aus der App: Fehler, Wünsche, Lob.
 //
-// Wird immer erst in der DB gespeichert und danach benachrichtigt. Wenn Telegram
-// klemmt, ist die Rückmeldung trotzdem da und taucht in der Admin-Liste auf —
-// niemand verliert seinen Hinweis, weil ein Bot gerade nicht erreichbar war.
+// Rückmeldungen landen nur in der DB und werden unter /admin/rueckmeldungen
+// gelesen. Eine Push-Benachrichtigung gibt es bewusst nicht mehr.
 import { getDb } from "./db.ts";
-import { escapeHtml, notifyAll } from "./notify/targets.ts";
 
 export type FeedbackCategory = "bug" | "wunsch" | "lob";
 
@@ -13,12 +11,6 @@ export const CATEGORIES: { key: FeedbackCategory; icon: string; label: string; h
   { key: "wunsch", icon: "💡", label: "Wunsch", hint: "Eine Idee oder eine fehlende Funktion" },
   { key: "lob", icon: "💬", label: "Rückmeldung", hint: "Lob, Kritik oder eine Frage" },
 ];
-
-const LABEL: Record<FeedbackCategory, string> = {
-  bug: "🐞 Fehler",
-  wunsch: "💡 Wunsch",
-  lob: "💬 Rückmeldung",
-};
 
 export const isCategory = (v: string): v is FeedbackCategory =>
   CATEGORIES.some((c) => c.key === v);
@@ -33,14 +25,13 @@ export interface FeedbackEntry {
   author: string | null;
 }
 
-/** Rückmeldung speichern und die Empfänger benachrichtigen. */
-export async function submitFeedback(input: {
+/** Rückmeldung speichern. */
+export function submitFeedback(input: {
   userId?: number | null;
-  authorName: string;
   category: FeedbackCategory;
   message: string;
   page?: string | null;
-}): Promise<{ id: number; notified: number }> {
+}): number {
   const db = getDb();
   const info = db
     .prepare(
@@ -53,15 +44,7 @@ export async function submitFeedback(input: {
       input.page ?? null,
       new Date().toISOString(),
     );
-  const id = Number(info.lastInsertRowid);
-
-  const notified = await notifyAll(
-    `${LABEL[input.category]} <b>von ${escapeHtml(input.authorName)}</b>\n\n` +
-      `${escapeHtml(input.message)}` +
-      (input.page ? `\n\n<i>Seite: ${escapeHtml(input.page)}</i>` : ""),
-  );
-  if (notified > 0) db.prepare("UPDATE feedback SET notified = 1 WHERE id = ?").run(id);
-  return { id, notified };
+  return Number(info.lastInsertRowid);
 }
 
 /** Rückmeldungen für die Admin-Ansicht, neueste zuerst. */

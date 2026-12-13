@@ -332,4 +332,14 @@ CREATE TABLE feedback (
 CREATE INDEX idx_feedback_status ON feedback(status, created_at);
 `,
   },
+  {
+    id: "011_drop_notify",
+    sql: `
+-- Telegram ist ausgebaut: Rückmeldungen werden nur noch in der App gelesen.
+-- users.telegram_id bleibt ungenutzt stehen, weil SQLite eine UNIQUE-Spalte
+-- nicht entfernen kann; feedback.notified ebenso, es schadet nicht.
+DROP TABLE notify_links;
+DROP TABLE notify_targets;
+`,
+  },
 ];

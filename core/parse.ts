@@ -124,7 +124,7 @@ function parseBody(body: string): {
 /**
  * Parst Rezept-Markdown (YAML-Frontmatter + Body) aus einem String.
  * `sourceLabel` landet als `sourceFile` (Dateipfad bei parseRecipe, sonst
- * z.B. eine URL/„telegram"-Quelle beim Web-/Bot-Import).
+ * z.B. eine URL beim Web-Import).
  */
 export function parseRecipeFromString(text: string, sourceLabel = ""): Recipe {
   const fm = text.match(FRONTMATTER);
