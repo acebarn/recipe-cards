@@ -1,11 +1,10 @@
 import { startSyncWorker } from "$core/services/drive-sync.ts";
 import { startImportWorker } from "$core/services/import-queue.ts";
 import { startEventRetention } from "$core/services/events.ts";
+import { getSessionUser, SESSION_COOKIE } from "$core/services/session.ts";
 import { getUserByEmail, isAdmin } from "$core/services/users.ts";
 import { type Handle } from "@sveltejs/kit";
 import { tracedRedirect } from "$lib/traced-redirect.ts";
-import { sequence } from "@sveltejs/kit/hooks";
-import { authHandle } from "./auth.ts";
 
 /**
  * Node beendet den Prozess bei unbehandelten Promise-Rejections. In Produktion
@@ -43,38 +42,28 @@ startImportWorker();
 // Nutzungs-Events nach der Aufbewahrungsfrist wegräumen (täglich).
 startEventRetention();
 
-// Routen, die ohne Freigabe erreichbar sind.
-const PUBLIC_PATHS = new Set(["/login", "/pending"]);
+// Ohne Anmeldung erreichbar: die Login-Seite und der Anmeldeablauf unter /auth/
+// (Weiterleitung zu Home Assistant, Rücksprung, Abmelden).
+const PUBLIC_PATHS = new Set(["/login"]);
 
-const authorization: Handle = async ({ event, resolve }) => {
-  // Auth.js-Endpunkte (/auth/*) immer durchlassen.
-  if (event.url.pathname.startsWith("/auth")) return resolve(event);
-
-  // Dev-Bypass (nur lokal): RECIPE_DEV_USER=<email> umgeht den OAuth-Flow.
-  const devEmail = process.env.RECIPE_DEV_USER;
-  let user;
-  if (devEmail) {
-    user = getUserByEmail(devEmail);
-  } else {
-    const session = await event.locals.auth();
-    const email = session?.user?.email ?? null;
-    user = email ? getUserByEmail(email) : null;
-  }
-  event.locals.user = user;
-
+export const handle: Handle = async ({ event, resolve }) => {
   const path = event.url.pathname;
+  if (path.startsWith("/auth/")) return resolve(event);
+
+  // Dev-Bypass (nur lokal): RECIPE_DEV_USER=<email> umgeht die Anmeldung.
+  const devEmail = process.env.RECIPE_DEV_USER;
+  const sessionId = event.cookies.get(SESSION_COOKIE);
+  let user = devEmail ? getUserByEmail(devEmail) : sessionId ? getSessionUser(sessionId) : null;
+  // Gesperrte Konten verlieren den Zugang sofort, nicht erst nach Ablauf der Sitzung.
+  if (user && user.status !== "approved") user = null;
+  event.locals.user = user;
 
   if (!user) {
     if (!PUBLIC_PATHS.has(path)) throw tracedRedirect(303, "/login");
-  } else if (user.status !== "approved") {
-    if (path !== "/pending") throw tracedRedirect(303, "/pending");
   } else {
-    // Freigegebene Nutzer: Login/Pending überspringen, /admin nur für Admins.
-    if (path === "/login" || path === "/pending") throw tracedRedirect(303, "/");
+    if (path === "/login") throw tracedRedirect(303, "/");
     if (path.startsWith("/admin") && !isAdmin(user)) throw tracedRedirect(303, "/");
   }
 
   return resolve(event);
 };
-
-export const handle = sequence(authHandle, authorization);

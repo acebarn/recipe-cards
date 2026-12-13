@@ -342,4 +342,17 @@ DROP TABLE notify_links;
 DROP TABLE notify_targets;
 `,
   },
+  {
+    id: "012_ha_users",
+    sql: `
+-- Anmeldung über Home Assistant statt Google. Die HA-Nutzer-ID ist der Schlüssel;
+-- users.email bleibt NOT NULL und bekommt für reine HA-Konten einen Platzhalter.
+ALTER TABLE users ADD COLUMN ha_user_id TEXT;
+CREATE UNIQUE INDEX idx_users_ha ON users(ha_user_id);
+
+-- Der Kalender wird jetzt getrennt von der Anmeldung verbunden; damit sichtbar
+-- bleibt, welches Google-Konto dranhängt, wird dessen Adresse mitgespeichert.
+ALTER TABLE google_tokens ADD COLUMN account_email TEXT;
+`,
+  },
 ];

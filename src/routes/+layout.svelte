@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { signOut } from "@auth/sveltekit/client";
   import { navigating } from "$app/state";
   import "../app.css";
   import type { LayoutData } from "./$types";
@@ -56,7 +55,9 @@
         <a class="navbtn" href="/feedback" onclick={close}>💬 Rückmeldung</a>
         <a class="navbtn" href="/einstellungen" onclick={close}>⚙️ Einstellungen</a>
       </div>
-      <button class="navbtn logout" onclick={() => signOut({ callbackUrl: "/login" })}>Abmelden</button>
+      <form method="POST" action="/auth/logout" class="logout-form">
+        <button class="navbtn logout" type="submit">Abmelden</button>
+      </form>
     </nav>
   {/if}
 </header>

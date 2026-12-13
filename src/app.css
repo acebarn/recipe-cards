@@ -158,6 +158,10 @@ h3 {
   background: rgba(255, 255, 255, 0.14);
   border-color: #fff;
 }
+/* Abmelden ist ein POST-Formular; für das Flex-Layout zählt nur der Knopf. */
+.app-header .logout-form {
+  display: contents;
+}
 /* Abmelden klar abgesetzt: eigener Block, andere Optik, Trennlinie */
 .app-header .navbtn.logout {
   border-color: var(--red);

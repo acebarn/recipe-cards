@@ -1,10 +1,20 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { enhance } from "$app/forms";
-  import { signIn } from "@auth/sveltekit/client";
+  import { page } from "$app/state";
   import type { ActionData, PageData } from "./$types";
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
+
+  // Rücksprung von Google mit Fehler (Abbruch, abgelaufener Ablauf, fehlende Berechtigung).
+  const FEHLER: Record<string, string> = {
+    abgebrochen: "Die Verbindung wurde bei Google abgebrochen.",
+    abgelaufen: "Die Verbindung hat zu lange gedauert. Bitte noch einmal.",
+  };
+  let verbindungsFehler = $derived.by(() => {
+    const f = page.url.searchParams.get("fehler");
+    return f ? (FEHLER[f] ?? f) : null;
+  });
 
   const MEALS: [string, string][] = [
     ["breakfast", "Frühstück"],
@@ -40,6 +50,7 @@
 <p class="back"><a href="/">← Übersicht</a></p>
 <h2 class="page-title">📅 Kalender</h2>
 
+{#if verbindungsFehler}<p class="msg err">{verbindungsFehler}</p>{/if}
 {#if form?.error}<p class="msg err">{form.error}</p>{/if}
 {#if form?.ok}<p class="msg ok">{form.ok}</p>{/if}
 
@@ -47,12 +58,12 @@
   <div class="card">
     <p>Verbinde deinen Google-Kalender, um Rezepte als Mahlzeiten einzuplanen.</p>
     <p class="hint">Du wirst zu Google geleitet und gewährst die Kalender-Berechtigung. Danach kannst du hier deinen Kalender wählen.</p>
-    <button class="btn" onclick={() => signIn("google")}>Kalender verbinden</button>
+    <a class="btn" href="/kalender/verbinden" data-sveltekit-reload>Kalender verbinden</a>
   </div>
 {:else}
   {#if data.error}
     <p class="msg err">{data.error}</p>
-    <button class="btn" onclick={() => signIn("google")}>Neu verbinden</button>
+    <a class="btn" href="/kalender/verbinden" data-sveltekit-reload>Neu verbinden</a>
   {/if}
 
   <section class="card">

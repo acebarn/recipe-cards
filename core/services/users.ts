@@ -1,5 +1,6 @@
-// Nutzerverwaltung (Google-OAuth-Allowlist + Owner/Mitglieder).
-// Basis-Operationen; die UI/Approval-Flows folgen mit dem Auth-Layer (M1).
+// Nutzerverwaltung. Wer hereinkommt, entscheidet Home Assistant: Jedes HA-Konto,
+// das sich anmeldet, ist freigegeben; die Rolle folgt den HA-Rechten. Die App
+// selbst kann nur sperren oder löschen.
 import { getDb } from "./db.ts";
 
 export type UserRole = "owner" | "admin" | "member";
@@ -26,6 +27,7 @@ export const canManageRecipe = (
 export interface User {
   id: number;
   googleSub?: string;
+  haUserId?: string;
   email: string;
   name?: string;
   picture?: string;
@@ -39,6 +41,7 @@ export interface User {
 interface UserRow {
   id: number;
   google_sub: string | null;
+  ha_user_id: string | null;
   email: string;
   name: string | null;
   picture: string | null;
@@ -53,6 +56,7 @@ function rowToUser(row: UserRow): User {
   return {
     id: row.id,
     googleSub: row.google_sub ?? undefined,
+    haUserId: row.ha_user_id ?? undefined,
     email: row.email,
     name: row.name ?? undefined,
     picture: row.picture ?? undefined,
@@ -106,13 +110,6 @@ export function getUserByEmail(email: string): User | null {
   return row ? rowToUser(row) : null;
 }
 
-export function getUserByGoogleSub(sub: string): User | null {
-  const row = getDb().prepare("SELECT * FROM users WHERE google_sub = ?").get(sub) as
-    | UserRow
-    | undefined;
-  return row ? rowToUser(row) : null;
-}
-
 /** Stellt den Owner sicher (anlegen, falls nicht vorhanden) – für Seed/Bootstrap. */
 export function ensureOwner(email: string, name?: string): User {
   const existing = getUserByEmail(email);
@@ -120,45 +117,60 @@ export function ensureOwner(email: string, name?: string): User {
   return createUser({ email, name, role: "owner", status: "approved" });
 }
 
-export interface LoginProfile {
-  email: string;
-  googleSub?: string;
-  name?: string;
-  picture?: string;
+export function getUserByHaId(haUserId: string): User | null {
+  const row = getDb().prepare("SELECT * FROM users WHERE ha_user_id = ?").get(haUserId) as
+    | UserRow
+    | undefined;
+  return row ? rowToUser(row) : null;
+}
+
+export interface HaLogin {
+  haId: string;
+  name: string;
+  isOwner: boolean;
+  isAdmin: boolean;
 }
 
 /**
- * Verbucht einen Google-Login: legt unbekannte E-Mails als `invited` an,
- * verknüpft beim ersten Mal die google_sub, aktualisiert Name/Bild + last_login.
- * Owner muss vorab via ensureOwner/Seed existieren (wird dann nur aktualisiert).
+ * Verbucht eine Anmeldung über Home Assistant: legt unbekannte HA-Konten an,
+ * übernimmt Name und Rolle aus HA und setzt last_login. Gesperrte bleiben gesperrt.
  */
-export function recordLogin(profile: LoginProfile): User {
+export function upsertHaUser(login: HaLogin): User {
   const db = getDb();
-  const email = profile.email.toLowerCase();
-  let user = getUserByEmail(email);
+  const role: UserRole = login.isOwner ? "owner" : login.isAdmin ? "admin" : "member";
+  let user = getUserByHaId(login.haId);
+
+  // Der Seed legt den Owner per E-Mail an und hängt alle wiederhergestellten
+  // Rezepte an ihn. Meldet sich der HA-Owner zum ersten Mal an, übernimmt er
+  // diese Zeile, statt daneben ein leeres Konto zu bekommen.
+  if (!user && login.isOwner) {
+    const seedOwner = db
+      .prepare("SELECT id FROM users WHERE role = 'owner' AND ha_user_id IS NULL ORDER BY id LIMIT 1")
+      .get() as { id: number } | undefined;
+    if (seedOwner) {
+      db.prepare("UPDATE users SET ha_user_id = ? WHERE id = ?").run(login.haId, seedOwner.id);
+      user = getUserById(seedOwner.id);
+    }
+  }
+
   if (!user) {
     user = createUser({
-      email,
-      name: profile.name,
-      picture: profile.picture,
-      googleSub: profile.googleSub,
-      status: "invited",
+      email: `ha-${login.haId}@ha.local`,
+      name: login.name,
+      role,
+      status: "approved",
     });
+    db.prepare("UPDATE users SET ha_user_id = ? WHERE id = ?").run(login.haId, user.id);
   }
+
   db.prepare(
     `UPDATE users SET
-       google_sub = COALESCE(google_sub, @google_sub),
-       name = COALESCE(@name, name),
-       picture = COALESCE(@picture, picture),
+       name = @name,
+       role = @role,
+       status = CASE WHEN status = 'blocked' THEN 'blocked' ELSE 'approved' END,
        last_login_at = @now
      WHERE id = @id`,
-  ).run({
-    google_sub: profile.googleSub ?? null,
-    name: profile.name ?? null,
-    picture: profile.picture ?? null,
-    now: new Date().toISOString(),
-    id: user.id,
-  });
+  ).run({ name: login.name, role, now: new Date().toISOString(), id: user.id });
   return getUserById(user.id)!;
 }
 
@@ -171,10 +183,6 @@ export function listUsers(): User[] {
 
 export function setUserStatus(id: number, status: UserStatus): void {
   getDb().prepare("UPDATE users SET status = ? WHERE id = ?").run(status, id);
-}
-
-export function setUserRole(id: number, role: UserRole): void {
-  getDb().prepare("UPDATE users SET role = ? WHERE id = ?").run(role, id);
 }
 
 /**
@@ -216,14 +224,4 @@ export function deleteUser(id: number): void {
     }
   });
   tx();
-}
-
-/** Owner lädt eine E-Mail ein = Vorabfreigabe (status approved, google_sub folgt beim Login). */
-export function inviteUser(email: string, invitedBy?: number): User {
-  const existing = getUserByEmail(email);
-  if (existing) {
-    if (existing.status !== "approved") setUserStatus(existing.id, "approved");
-    return getUserById(existing.id)!;
-  }
-  return createUser({ email, role: "member", status: "approved", invitedBy });
 }

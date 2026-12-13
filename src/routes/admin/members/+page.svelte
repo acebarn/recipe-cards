@@ -5,13 +5,13 @@
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
   const statusLabel: Record<string, string> = {
-    approved: "freigegeben",
-    invited: "wartet",
+    approved: "aktiv",
+    invited: "aktiv",
     blocked: "gesperrt",
   };
 
   const confirmDelete = (name: string) => (e: SubmitEvent) => {
-    if (!confirm(`„${name}" wirklich löschen? Die Person verliert den Zugang; ihre Rezepte bleiben (ohne Eigentümer) erhalten.`)) {
+    if (!confirm(`„${name}" wirklich löschen? Ihre Rezepte bleiben (ohne Eigentümer) erhalten. Meldet sie sich wieder mit Home Assistant an, bekommt sie ein neues, leeres Konto — zum Aussperren lieber „Sperren".`)) {
       e.preventDefault();
     }
   };
@@ -25,39 +25,33 @@
 {#if form?.error}<p class="msg err">{form.error}</p>{/if}
 {#if form?.ok}<p class="msg ok">{form.ok}</p>{/if}
 
-<form method="POST" action="?/invite" use:enhance class="invite">
-  <input type="email" name="email" placeholder="email@beispiel.de" required />
-  <button type="submit">Einladen</button>
-</form>
+<p class="lead">
+  Zugang hat jedes Home-Assistant-Konto dieses Haushalts; Admin ist, wer in Home Assistant
+  Admin ist. Hier lassen sich einzelne Konten sperren.
+</p>
 
 <ul class="members">
   {#each data.users as u (u.id)}
     <li>
       <div class="who">
-        <strong>{u.name ?? u.email}</strong>
-        {#if u.name}<span class="email">{u.email}</span>{/if}
+        <strong>{u.name}</strong>
         <span class="badge {u.status}">{statusLabel[u.status] ?? u.status}</span>
         {#if u.role === "owner"}<span class="badge owner">Owner</span>{/if}
         {#if u.role === "admin"}<span class="badge admin">Admin</span>{/if}
-        {#if !u.linked}<span class="badge unlinked">noch nie angemeldet</span>{/if}
+        {#if !u.linked}<span class="badge unlinked">noch nie mit HA angemeldet</span>{/if}
       </div>
       <div class="actions">
-        {#if u.status !== "approved"}
-          <form method="POST" action="?/approve" use:enhance>
-            <input type="hidden" name="id" value={u.id} /><button>Freigeben</button>
-          </form>
-        {/if}
         {#if u.id !== data.me && u.role !== "owner"}
-          {#if u.role === "admin"}
-            <form method="POST" action="?/revokeAdmin" use:enhance>
-              <input type="hidden" name="id" value={u.id} /><button>Admin entfernen</button>
+          {#if u.status === "blocked"}
+            <form method="POST" action="?/unblock" use:enhance>
+              <input type="hidden" name="id" value={u.id} /><button>Entsperren</button>
             </form>
           {:else}
-            <form method="POST" action="?/makeAdmin" use:enhance>
-              <input type="hidden" name="id" value={u.id} /><button>Zu Admin</button>
+            <form method="POST" action="?/block" use:enhance>
+              <input type="hidden" name="id" value={u.id} /><button>Sperren</button>
             </form>
           {/if}
-          <form method="POST" action="?/remove" use:enhance onsubmit={confirmDelete(u.name ?? u.email)}>
+          <form method="POST" action="?/remove" use:enhance onsubmit={confirmDelete(u.name)}>
             <input type="hidden" name="id" value={u.id} /><button class="danger">Löschen</button>
           </form>
         {/if}
@@ -94,37 +88,10 @@
     background: #e6f4ea;
     color: #1e6b34;
   }
-  .invite {
-    display: flex;
-    gap: 0.6rem;
-    margin: 1rem 0 1.6rem;
-    flex-wrap: wrap;
-  }
-  .invite input {
-    flex: 1;
-    min-width: 200px;
-    padding: 0.6rem 0.8rem;
-    border: 2.5px solid var(--ink);
-    border-radius: var(--radius);
-    font: inherit;
-    background: #fff;
-    box-shadow: 3px 3px 0 var(--ink);
-  }
-  .invite input:focus {
-    outline: none;
-    box-shadow: 3px 3px 0 var(--accent);
-  }
-  .invite button {
-    padding: 0 1.1rem;
-    height: 2.6rem;
-    border: 2.5px solid var(--ink);
-    border-radius: var(--radius);
-    background: var(--accent);
-    color: #fff;
-    cursor: pointer;
-    font: inherit;
-    font-weight: 700;
-    box-shadow: 3px 3px 0 var(--ink);
+  .lead {
+    color: var(--muted);
+    margin: 0.4rem 0 1.4rem;
+    max-width: 46rem;
   }
   .members {
     list-style: none;
@@ -154,10 +121,6 @@
   .who strong {
     text-transform: uppercase;
     letter-spacing: 0.02em;
-  }
-  .email {
-    color: var(--muted);
-    font-size: 0.85rem;
   }
   .badge {
     font-size: 0.7rem;

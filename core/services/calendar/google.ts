@@ -1,5 +1,6 @@
 // Google-Calendar-Zugriff je Nutzer via REST (raw fetch, Muster wie Gemini/Bring).
 // Access-Token wird bei Ablauf per Refresh-Grant erneuert.
+import { googleClient } from "./oauth.ts";
 import { getGoogleToken, updateAccessToken } from "./tokens.ts";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -48,9 +49,12 @@ async function getAccessToken(userId: number): Promise<string> {
     return tok.accessToken;
   }
 
-  const id = process.env.AUTH_GOOGLE_ID;
-  const secret = process.env.AUTH_GOOGLE_SECRET;
-  if (!id || !secret) throw new CalendarError("AUTH_GOOGLE_ID/SECRET nicht gesetzt.");
+  let id: string, secret: string;
+  try {
+    ({ id, secret } = googleClient());
+  } catch (e) {
+    throw new CalendarError((e as Error).message);
+  }
 
   const res = await fetch(TOKEN_URL, {
     method: "POST",

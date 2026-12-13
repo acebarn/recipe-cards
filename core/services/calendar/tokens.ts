@@ -8,6 +8,7 @@ export interface GoogleToken {
   accessToken: string | null;
   expiresAt: string | null; // ISO
   scope: string | null;
+  accountEmail: string | null;
 }
 
 interface TokenRow {
@@ -15,12 +16,13 @@ interface TokenRow {
   access_token: string | null;
   expires_at: string | null;
   scope: string | null;
+  account_email: string | null;
 }
 
 /** Entschlüsseltes Token-Bündel oder null, wenn der Nutzer (noch) keinen Kalender verbunden hat. */
 export function getGoogleToken(userId: number): GoogleToken | null {
   const row = getDb()
-    .prepare("SELECT refresh_token, access_token, expires_at, scope FROM google_tokens WHERE user_id = ?")
+    .prepare("SELECT refresh_token, access_token, expires_at, scope, account_email FROM google_tokens WHERE user_id = ?")
     .get(userId) as TokenRow | undefined;
   if (!row) return null;
   return {
@@ -28,6 +30,7 @@ export function getGoogleToken(userId: number): GoogleToken | null {
     accessToken: row.access_token,
     expiresAt: row.expires_at,
     scope: row.scope,
+    accountEmail: row.account_email,
   };
 }
 
@@ -36,12 +39,12 @@ export function hasGoogleToken(userId: number): boolean {
 }
 
 /**
- * Speichert die Tokens aus dem OAuth-Login. Ein leeres refreshToken (Google liefert es
+ * Speichert die Tokens aus der Kalender-Verbindung. Ein leeres refreshToken (Google liefert es
  * nur beim ersten Consent bzw. mit prompt=consent) überschreibt ein vorhandenes NICHT.
  */
 export function saveGoogleToken(
   userId: number,
-  t: { refreshToken?: string | null; accessToken?: string | null; expiresAt?: string | null; scope?: string | null },
+  t: { refreshToken?: string | null; accessToken?: string | null; expiresAt?: string | null; scope?: string | null; accountEmail?: string | null },
 ): void {
   const db = getDb();
   const now = new Date().toISOString();
@@ -53,17 +56,19 @@ export function saveGoogleToken(
   if (!encRefresh) return; // kein Refresh-Token vorhanden und keins gespeichert → nichts zu tun
 
   db.prepare(
-    `INSERT INTO google_tokens (user_id, refresh_token, access_token, expires_at, scope, updated_at)
-     VALUES (@user_id, @refresh_token, @access_token, @expires_at, @scope, @now)
+    `INSERT INTO google_tokens (user_id, refresh_token, access_token, expires_at, scope, account_email, updated_at)
+     VALUES (@user_id, @refresh_token, @access_token, @expires_at, @scope, @account_email, @now)
      ON CONFLICT(user_id) DO UPDATE SET
        refresh_token = @refresh_token, access_token = @access_token,
-       expires_at = @expires_at, scope = @scope, updated_at = @now`,
+       expires_at = @expires_at, scope = @scope,
+       account_email = COALESCE(@account_email, account_email), updated_at = @now`,
   ).run({
     user_id: userId,
     refresh_token: encRefresh,
     access_token: t.accessToken ?? null,
     expires_at: t.expiresAt ?? null,
     scope: t.scope ?? null,
+    account_email: t.accountEmail ?? null,
     now,
   });
 }

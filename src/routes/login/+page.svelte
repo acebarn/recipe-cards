@@ -1,5 +1,12 @@
 <script lang="ts">
-  import { signIn } from "@auth/sveltekit/client";
+  import { page } from "$app/state";
+
+  const FEHLER: Record<string, string> = {
+    gesperrt: "Dein Konto ist in SCHMACKOFATZ gesperrt. Sprich mit dem Owner.",
+    abgelaufen: "Die Anmeldung hat zu lange gedauert. Bitte noch einmal.",
+    ha: "Home Assistant hat die Anmeldung nicht bestätigt. Bitte noch einmal versuchen.",
+  };
+  let fehler = $derived(FEHLER[page.url.searchParams.get("fehler") ?? ""] ?? null);
 </script>
 
 <svelte:head><title>Anmelden</title></svelte:head>
@@ -7,10 +14,10 @@
 <div class="auth-box">
   <div class="shapes" aria-hidden="true"><span class="c"></span><span class="t"></span><span class="s"></span></div>
   <h2>Anmelden</h2>
-  <p>Die Rezeptbibliothek ist privat. Bitte melde dich mit deinem Google-Konto an.</p>
-  <button class="btn-google" onclick={() => signIn("google", { callbackUrl: "/" })}>
-    Mit Google anmelden
-  </button>
+  <p>Die Rezeptbibliothek gehört zum Haushalt. Melde dich mit deinem Home-Assistant-Konto an.</p>
+  {#if fehler}<p class="fehler">{fehler}</p>{/if}
+  <!-- Ein echter Link statt eines Knopfs: Die Weiterleitung zu HA ist eine Navigation. -->
+  <a class="btn-login" href="/auth/ha/login" data-sveltekit-reload>Mit Home Assistant anmelden</a>
 </div>
 
 <style>
@@ -57,7 +64,15 @@
     font-weight: 700;
     margin: 0 0 0.6rem;
   }
-  .btn-google {
+  .fehler {
+    border: 2.5px solid var(--red);
+    border-radius: var(--radius);
+    padding: 0.5rem 0.7rem;
+    font-weight: 600;
+  }
+  .btn-login {
+    display: inline-block;
+    text-decoration: none;
     margin-top: 1.1rem;
     padding: 0.8rem 1.3rem;
     font: inherit;
@@ -75,11 +90,11 @@
       transform 0.1s,
       box-shadow 0.1s;
   }
-  .btn-google:hover {
+  .btn-login:hover {
     transform: translate(-1px, -1px);
     box-shadow: 4px 4px 0 var(--ink);
   }
-  .btn-google:active {
+  .btn-login:active {
     transform: translate(2px, 2px);
     box-shadow: 1px 1px 0 var(--ink);
   }

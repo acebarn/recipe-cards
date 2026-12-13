@@ -7,7 +7,7 @@ import {
   setMealTimes,
   type Meal,
 } from "$core/services/calendar/settings.ts";
-import { deleteGoogleToken } from "$core/services/calendar/tokens.ts";
+import { deleteGoogleToken, getGoogleToken } from "$core/services/calendar/tokens.ts";
 import { error, fail } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -18,11 +18,12 @@ export const load: PageServerLoad = async ({ locals }) => {
   if (!hasCalendarAccess(user.id)) return { connected: false as const };
 
   const settings = getSettings(user.id);
+  const account = getGoogleToken(user.id)?.accountEmail ?? null;
   try {
     const calendars = await listCalendars(user.id);
-    return { connected: true as const, settings, calendars };
+    return { connected: true as const, settings, calendars, account };
   } catch (e) {
-    return { connected: true as const, settings, calendars: [], error: (e as Error).message };
+    return { connected: true as const, settings, calendars: [], account, error: (e as Error).message };
   }
 };
 
@@ -58,6 +59,6 @@ export const actions: Actions = {
 
   disconnect: async ({ locals }) => {
     deleteGoogleToken(requireUser(locals));
-    return { ok: "Kalender getrennt. Zum erneuten Verbinden neu anmelden." };
+    return { ok: "Kalender getrennt." };
   },
 };
