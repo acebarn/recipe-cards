@@ -241,8 +241,6 @@ endgültigen Löschen eines Rezepts bleiben Bild-Zeile und Asset-Datei liegen.
 - **Gemini Free-Tier-Tagescap:** Importe scheitern bei Erschöpfung (der Auto-Retry
   aus `import-queue.ts` fängt es ab, löst es aber nicht). Billing am Google-Key
   aktivieren.
-- **HA meldet „no_current_backup"** (Stand 13.12.), obwohl das Google-Drive-
-  Backup-Add-on läuft. Solange das so ist, ist auch SCHMACKOFATZ ungesichert.
 - **Google-OAuth-Client im Status „Testing"?** Dann verfallen Kalender-Tokens nach
   7 Tagen — vor der Inbetriebnahme prüfen.
 - **Schritt→Zutat-Zuordnung fehlt nach dem Restore.** `node scripts/map-steps-db.ts`
@@ -253,7 +251,7 @@ endgültigen Löschen eines Rezepts bleiben Bild-Zeile und Asset-Datei liegen.
 ## Aktueller Fokus
 
 **Umzug auf den Pi abschließen** — Add-on installieren, Tailscale Service und
-Optionen einrichten, Bibliothek wiederherstellen, HA-Backup reparieren. Danach
+Optionen einrichten, Bibliothek wiederherstellen. Danach
 wieder Stabilität & Wartung.
 
 ## Diese Datei pflegen
