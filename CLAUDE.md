@@ -211,10 +211,15 @@ ist der Drive-Spiegel, lokal gesichert unter
 Bilder + `md-lsjson.json` mit den Drive-Erstellzeiten). Lokaler Testbau des
 Add-ons mit dieser Sicherung: 91 Rezepte, 91 Bilder, 91 Originalzeiten, PDF ok.
 
-Auf dem Code-Stand erledigt: Telegram ausgebaut (`62b899d`), Anmeldung über HA
-statt Google (`e828e73`), Seed nimmt den Slug aus dem Dateinamen und die Zeiten
-aus Drive (`a091f6e`), Add-on angelegt. Altes Add-on `local_recipe_bot` liegt
-noch gestoppt auf dem Pi.
+Erledigt: Telegram ausgebaut (`62b899d`), Anmeldung über HA statt Google
+(`e828e73`), Seed nimmt Slug aus dem Dateinamen und Zeiten aus Drive (`a091f6e`),
+Add-on (`b7009fc`). **Seit 19.12. installiert** als `b3e34050_schmackofatz`
+(Repository `b3e34050`), aus der Sicherung wiederhergestellt: 91 Rezepte /
+91 Bilder / 91 Originalzeiten. Das Tailscale-Add-on bietet `svc:schmackofatz`
+(→ `http://127.0.0.1:3000`) an. Offen: Service-Freigabe in der Tailscale-Konsole,
+Google- und Cloudflare-Optionen, echter Login-Test vom Handy, Drive-Spiegel
+(`drive_sync`, rclone.conf). Altes Add-on `local_recipe_bot` liegt noch gestoppt
+auf dem Pi.
 
 Noch offen: **`purgeRecipe()` räumt die `images`-Tabelle nicht mit ab** — beim
 endgültigen Löschen eines Rezepts bleiben Bild-Zeile und Asset-Datei liegen.
