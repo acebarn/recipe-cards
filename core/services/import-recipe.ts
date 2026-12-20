@@ -422,9 +422,9 @@ async function callGeminiJson<T>(prompt: string, apiKey: string, model: string):
     // Netzwerkfehler oder Timeout → vorübergehend, später erneut versuchen.
     throw retryable(`Der Rezept-Dienst ist gerade nicht erreichbar (${(e as Error).message}).`);
   }
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status} ${res.statusText}: ${(await res.text()).slice(0, 300)}`);
-  }
+  // Dieselbe Einordnung wie beim Import: Überlastung und Tageslimit sind
+  // vorübergehend und werden später erneut versucht.
+  if (!res.ok) throw await geminiError(res);
   const data = (await res.json()) as { candidates?: Array<{ content?: { parts?: Part[] } }> };
   const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
   const m = text.match(/\{[\s\S]*\}/); // robust gegen evtl. Code-Fences/Vorspann
