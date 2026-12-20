@@ -10,7 +10,6 @@ import { parseRecipeFromString } from "../core/parse.ts";
 import { rebuildMarkdown } from "../core/serialize.ts";
 import { importRecipeMarkdown } from "../core/services/import-recipe.ts";
 import { getRecipeBySlug, updateRecipe } from "../core/services/library.ts";
-import { enqueueUpsert } from "../core/services/sync-queue.ts";
 
 const slug = process.argv[2];
 const write = process.argv.includes("--write");
@@ -57,8 +56,7 @@ async function main() {
     markdownBody: md,
     categoryDir: r.categoryDir,
   });
-  enqueueUpsert(slug);
-  console.log("\n✓ aktualisiert + Drive-Sync angestoßen.");
+  console.log("\n✓ aktualisiert.");
 }
 
 main().catch((e) => {

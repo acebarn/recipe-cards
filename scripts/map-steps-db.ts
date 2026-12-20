@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Erzeugt die Schritt→Zutat-Zuordnung (M3) für Rezepte in der SQLite-Bibliothek
 // via Gemini und speichert sie in step_ingredients_json.
-// Aufruf (im Container):  docker compose run --rm web node scripts/map-steps-db.ts [--force]
+// Normalerweise unnötig: Die App zieht fehlende Zuordnungen selbst nach
+// (startStepMappingBackfill). Für einen Neuaufbau aller Zuordnungen: --force.
 import { loadDotEnv } from "../core/env.ts";
 import { getProjectRoot } from "../core/paths.ts";
 import { mapStepIngredients } from "../core/services/import-recipe.ts";

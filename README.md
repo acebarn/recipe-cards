@@ -7,8 +7,7 @@ rendern. Dazu Einkaufsliste, Wochenplan, Vorratskammer und ein Statistik-Dashboa
 
 Die App läuft als **Home-Assistant-Add-on** auf dem Raspberry Pi: ein **SvelteKit-Server**
 (Node-Adapter) mit **SQLite**-Bibliothek, Anmeldung mit dem **Home-Assistant-Konto**,
-erreichbar im Tailnet. Ein optionaler **Google-Drive-Spiegel** (rclone) hält Markdown + PDFs
-lesbar vor; gesichert wird über die HA-Backups.
+erreichbar im Tailnet. Gesichert wird über die HA-Backups.
 
 ---
 
@@ -53,7 +52,7 @@ lesbar vor; gesichert wird über die HA-Backups.
 - Anmeldung per **Home-Assistant-OAuth**, Sitzungen in SQLite
 - **Typst** für das PDF-Rendering der Karten, **Cloudflare Workers AI (FLUX)** für die Aquarell-Bilder,
   **Google Gemini** für den Import
-- **bring-shopping** (Bring!), Google-Calendar-REST, **rclone** (Drive-Sicherung)
+- **bring-shopping** (Bring!), Google-Calendar-REST
 - Node ≥ 23.6 – TypeScript läuft ohne Build-Schritt direkt (auch in den Wartungsskripten)
 
 ---
@@ -92,8 +91,7 @@ Weitere Befehle: `npm run build` / `npm run preview` (Produktion), `npm run chec
 | `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` | Aquarell-Bildgenerierung (Workers AI, FLUX schnell) |
 | `RECIPE_DB_PATH` | Pfad zur SQLite-DB (Standard `<root>/data/library.db`) |
 | `RECIPE_PROJECT_ROOT` | Root für Typst/Assets (im Container `/app`) |
-| `RECIPE_SYNC` | `1` aktiviert den Drive-Sync-Worker (sonst aus) |
-| `DRIVE_REMOTE` / `DRIVE_FOLDER` | rclone-Remote bzw. Drive-Ordner (Standard `drive` / `Rezepte`) |
+| `MAP_DELAY_MS` | Pause zwischen Gemini-Aufrufen beim Nachziehen der Schritt-Zuordnung (Standard 15000) |
 | `RECIPE_DEV_USER` | nur lokal: Anmeldung umgehen |
 
 Für den Kalender braucht der OAuth-Client die Scopes `calendar.events` +
@@ -104,7 +102,7 @@ Für den Kalender braucht der OAuth-Client die Scopes `calendar.events` +
 ## Rezeptformat
 
 Rezepte werden in der DB gehalten, aber als **Markdown mit YAML-Frontmatter** ein-/
-ausgelesen (Round-Trip für Import/Drive). Beispiel:
+ausgelesen (Round-Trip für Import und Bearbeiten). Beispiel:
 
 ```markdown
 ---
@@ -148,7 +146,7 @@ last_modified: 2025-10-20
 Einmal-/Wartungsläufe gegen die SQLite-Bibliothek (nicht im Normalbetrieb nötig):
 
 ```bash
-npm run seed                               # Bibliothek aus Google Drive in die DB ziehen
+npm run seed -- --from-local <md-ordner>   # Bibliothek aus einem Markdown-Ordner aufbauen (Notfall)
 node scripts/gen-images-db.ts              # fehlende Aquarell-Bilder nachgenerieren (Workers AI)
 node scripts/map-steps-db.ts               # Schritt→Zutat-Zuordnung neu erzeugen (Gemini)
 node scripts/reprocess-ingredients.ts      # Zutaten neu parsen
@@ -175,16 +173,12 @@ Einrichtung, Wiederherstellung und Backup: siehe [`schmackofatz/DOCS.md`](schmac
 **Update:** Änderungen auf `main` pushen, `version` in `schmackofatz/config.yaml`
 erhöhen — HA bietet dann das Update an und baut neu. Migrationen laufen beim Start.
 
-### Google-Drive-Sicherung (optional)
+### Sicherung
 
-Bei aktivem Worker (`RECIPE_SYNC=1`) werden Rezepte (`.md`) und PDFs nach Kategorie in
-Drive gespiegelt (per **rclone**, im Add-on mit `/addon_configs/…/rclone.conf`):
-
-```
-Rezepte/
-  md/<Kategorie>/<rezept>.md
-  pdf/<Kategorie>/<rezept>.pdf
-```
+Datenbank und Bilder liegen im Add-on-Verzeichnis `/data` und sind Teil jedes
+Home-Assistant-Backups. Einen eigenen Drive-Spiegel gibt es seit Add-on-Version 1.1.0
+nicht mehr. Fehlende Schritt→Zutat-Zuordnungen (etwa nach einer Wiederherstellung)
+zieht die App im Hintergrund selbst nach.
 
 ---
 
@@ -196,7 +190,7 @@ src/routes/        SvelteKit-Seiten (Bibliothek, Rezept, Import, Inventar, Woche
                    auth/ (HA-Anmeldung), kalender/verbinden (Google-OAuth))
 core/              Domänenlogik: Parser, Skalierung, Theming, Render, Heuristiken
 core/services/     DB + Migrationen, Bibliothek, Import, Bilder, Bring, Kalender,
-                   Inventar, Drive-Sync, Nutzer
+                   Inventar, Nutzer, Sitzungen, HA-Anmeldung
 templates/         card.typ – Typst-Layout der Rezeptkarte
 fonts/             gebündelte Schrift (Jost, OFL)
 scripts/           Wartungsskripte gegen die DB (seed, backfills, Bilder, Icons)

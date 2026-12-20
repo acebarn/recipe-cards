@@ -1,12 +1,11 @@
 // Einmaliger Backfill: ergänzt bestehende Rezepte um `region` und füllt
 // fehlende Zeitangaben. Aktualisiert die strukturierten Spalten UND das
-// markdown_body-Frontmatter (Drive-Mirror) und stößt den Drive-Sync an.
+// markdown_body-Frontmatter (Round-Trip-Original).
 //
 // Lauf: node scripts/backfill-region-times.ts        (zeigt nur an / dry-run)
 //       node scripts/backfill-region-times.ts --write (schreibt)
 import { rebuildMarkdown } from "../core/serialize.ts";
 import { getRecipeBySlug, listRecipes, updateRecipe } from "../core/services/library.ts";
-import { enqueueUpsert } from "../core/services/sync-queue.ts";
 
 interface Fill {
   region: string;
@@ -86,7 +85,6 @@ for (const [slug, fill] of Object.entries(DATA)) {
     markdownBody: md,
     stepIngredients: r.stepIngredients, // erhalten (sonst würde das M3-Mapping gelöscht)
   });
-  enqueueUpsert(slug);
 }
 
-console.log(`\n${changed} Rezept(e) ${write ? "aktualisiert + Drive-Sync angestoßen" : "würden geändert (dry-run; mit --write ausführen)"}.`);
+console.log(`\n${changed} Rezept(e) ${write ? "aktualisiert" : "würden geändert (dry-run; mit --write ausführen)"}.`);

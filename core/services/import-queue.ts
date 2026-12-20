@@ -20,7 +20,6 @@ import {
 } from "./import-recipe.ts";
 import { categoryDirForCategory, insertRecipe, uniqueSlug } from "./library.ts";
 import { queueStepMapping } from "./step-map.ts";
-import { enqueueUpsert } from "./sync-queue.ts";
 
 /** Eingabe → Gemini → Rezept in der DB anlegen; gibt den neuen Slug zurück. */
 export async function createRecipeFromInput(input: Input, userId?: number): Promise<string> {
@@ -36,7 +35,6 @@ export async function createRecipeFromInput(input: Input, userId?: number): Prom
     categoryDir: categoryDirForCategory(recipe.meta.category),
     createdBy: userId,
   });
-  enqueueUpsert(slug);
   // Aquarell-Bild + Schritt→Zutat-Zuordnung asynchron erzeugen (blockiert nicht).
   queueImageGeneration(recipe, slug, process.env.CLOUDFLARE_API_TOKEN);
   queueStepMapping(recipe, slug, process.env.GEMINI_API_KEY);

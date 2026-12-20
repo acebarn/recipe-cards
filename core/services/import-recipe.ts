@@ -11,6 +11,11 @@ import { parseRecipeFromString } from "../parse.ts";
 
 export const DEFAULT_IMPORT_MODEL = "gemini-3.5-flash";
 
+// Ohne Obergrenze kann ein hängender Gemini-Aufruf einen Import oder den
+// Hintergrundlauf der Schritt-Zuordnung für immer festhalten. Großzügig bemessen,
+// weil ein Foto-Import mit Denkphase gut eine Minute dauern kann.
+const GEMINI_TIMEOUT_MS = 180_000;
+
 export const IMG_EXT = new Set(["jpg", "jpeg", "png", "webp", "gif", "heic", "heif"]);
 const MIME: Record<string, string> = {
   jpg: "image/jpeg",
@@ -304,6 +309,7 @@ export async function callGemini(parts: Part[], apiKey: string, model: string): 
       method: "POST",
       headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
       body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.2 } }),
+      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
     });
   } catch (e) {
     // Netzwerk-/DNS-Fehler → vorübergehend, später erneut versuchen.
@@ -401,14 +407,21 @@ export async function importRecipe(input: Input, opts: ImportOptions): Promise<R
 /** Gemini mit JSON-Ausgabe aufrufen und das Objekt geparst zurückgeben. */
 async function callGeminiJson<T>(prompt: string, apiKey: string, model: string): Promise<T> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0, responseMimeType: "application/json" },
-    }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0, responseMimeType: "application/json" },
+      }),
+      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+    });
+  } catch (e) {
+    // Netzwerkfehler oder Timeout → vorübergehend, später erneut versuchen.
+    throw retryable(`Der Rezept-Dienst ist gerade nicht erreichbar (${(e as Error).message}).`);
+  }
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} ${res.statusText}: ${(await res.text()).slice(0, 300)}`);
   }

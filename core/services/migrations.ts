@@ -355,4 +355,16 @@ CREATE UNIQUE INDEX idx_users_ha ON users(ha_user_id);
 ALTER TABLE google_tokens ADD COLUMN account_email TEXT;
 `,
   },
+  {
+    id: "013_drop_drive_sync",
+    sql: `
+-- Der Drive-Spiegel ist ausgebaut; gesichert wird über die HA-Backups. Rezepte
+-- werden seither endgültig gelöscht — Reste aus der Soft-Delete-Zeit samt ihrer
+-- Bild-Zuordnungen räumen wir hier einmalig ab. recipes.deleted_at bleibt als
+-- Spalte stehen (Migrationen sind append-only), wird aber nie mehr gesetzt.
+DELETE FROM images WHERE recipe_slug IN (SELECT slug FROM recipes WHERE deleted_at IS NOT NULL);
+DELETE FROM recipes WHERE deleted_at IS NOT NULL;
+DROP TABLE sync_queue;
+`,
+  },
 ];

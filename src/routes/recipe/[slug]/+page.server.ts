@@ -4,9 +4,8 @@ import { regionLabel } from "$core/region.ts";
 import { getProjectRoot } from "$core/paths.ts";
 import { rebuildMarkdown } from "$core/serialize.ts";
 import { themeFor } from "$core/theme.ts";
-import { getRecipeBySlug, softDeleteRecipe, updateRecipe } from "$core/services/library.ts";
-import { generateAndStoreImage } from "$core/services/image-store.ts";
-import { enqueueDelete, enqueueUpsert } from "$core/services/sync-queue.ts";
+import { deleteRecipe, getRecipeBySlug, updateRecipe } from "$core/services/library.ts";
+import { generateAndStoreImage, removeImageFile } from "$core/services/image-store.ts";
 import { getBringProvider } from "$core/services/shopping/account.ts";
 import { addRecipeIngredients } from "$core/services/shopping/add-recipe.ts";
 import { isStandard } from "$core/services/shopping/standard.ts";
@@ -132,8 +131,8 @@ export const actions: Actions = {
     if (!canManageRecipe(locals.user, r.createdBy)) {
       throw error(403, "Keine Berechtigung, dieses Rezept zu löschen.");
     }
-    const ref = softDeleteRecipe(params.slug);
-    if (ref) enqueueDelete(ref);
+    const gone = deleteRecipe(params.slug);
+    if (gone?.imageFilename) removeImageFile(gone.imageFilename);
     throw tracedRedirect(303, "/");
   },
 
@@ -163,7 +162,6 @@ export const actions: Actions = {
     } catch (e) {
       return fail(502, { imgError: `Bildgenerierung fehlgeschlagen: ${(e as Error).message}` });
     }
-    enqueueUpsert(params.slug);
     return { imgOk: "Neues Bild generiert." };
   },
 

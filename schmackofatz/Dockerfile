@@ -20,11 +20,11 @@ RUN npm ci \
  && npm run build \
  && npm prune --omit=dev
 
-# ---- Runtime: Node + Typst + rclone + yt-dlp ----
+# ---- Runtime: Node + Typst + yt-dlp ----
 FROM node:24-bookworm-slim
 ARG TYPST_VERSION=v0.14.2
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl xz-utils rclone jq sqlite3 \
+ && apt-get install -y --no-install-recommends ca-certificates curl xz-utils jq sqlite3 \
  && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSL "https://github.com/typst/typst/releases/download/${TYPST_VERSION}/typst-aarch64-unknown-linux-musl.tar.xz" -o /tmp/typst.tar.xz \
  && tar -xJf /tmp/typst.tar.xz -C /tmp \

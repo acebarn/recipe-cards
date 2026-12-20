@@ -6,7 +6,6 @@ import {
   updateRecipe,
 } from "$core/services/library.ts";
 import { queueStepMapping } from "$core/services/step-map.ts";
-import { enqueueUpsert } from "$core/services/sync-queue.ts";
 import { canManageRecipe } from "$core/services/users.ts";
 import { error, fail } from "@sveltejs/kit";
 import { tracedRedirect } from "$lib/traced-redirect.ts";
@@ -42,7 +41,6 @@ export const actions: Actions = {
       updatedBy: locals.user?.id,
     });
     if (!updated) return fail(404, { error: "Rezept nicht gefunden.", markdown });
-    enqueueUpsert(params.slug);
     // updateRecipe hat das alte Mapping geleert → neu erzeugen (bis dahin Heuristik).
     queueStepMapping(recipe, params.slug, env.GEMINI_API_KEY);
     throw tracedRedirect(303, `/recipe/${params.slug}`);

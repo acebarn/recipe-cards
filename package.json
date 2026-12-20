@@ -4,7 +4,7 @@
   "description": "SCHMACKOFATZ – selbst-gehostete Rezept-Web-App (SvelteKit) mit SQLite-Bibliothek und Typst-Rezeptkarten.",
   "type": "module",
   "scripts": {
-    "seed": "node scripts/seed-from-drive.ts",
+    "seed": "node scripts/seed.ts",
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",

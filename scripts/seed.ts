@@ -1,10 +1,9 @@
 #!/usr/bin/env node
-// Seed: bestehende Rezepte (per rclone aus Google Drive, oder --from-local <ordner>)
-// idempotent in die SQLite-Bibliothek laden. Schreibt NICHT zurück nach Drive
-// (die Rezepte liegen dort bereits) – kein Sync-Enqueue.
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+// Seed: Rezepte aus einem Ordner mit Markdown-Dateien (Aufbau wie der frühere
+// Drive-Spiegel: md/<kategorie>/<slug>.md, Bilder in <projectRoot>/assets)
+// idempotent in die SQLite-Bibliothek laden. Notfallweg, falls weder die DB noch
+// ein HA-Backup da ist; im Add-on läuft er automatisch über /config/restore.
+import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -21,16 +20,13 @@ const IMG_EXT = ["jpg", "jpeg", "png", "webp"];
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 function printHelp(): void {
-  console.log(`seed-from-drive — bestehende Rezepte in die SQLite-Bibliothek laden
+  console.log(`seed — Rezepte aus einem Markdown-Ordner in die SQLite-Bibliothek laden
 
 Verwendung:
-  node scripts/seed-from-drive.ts [optionen]
+  node scripts/seed.ts --from-local <dir> [optionen]
 
 Optionen:
-  --from-local <dir>   lokalen Ordner seeden (Standard: ./recipes)
-  --from-drive         Markdown + Assets per rclone aus Drive holen und seeden
-  --drive-remote <r>   rclone-Remote (Standard: $DRIVE_REMOTE oder "drive")
-  --drive-folder <f>   Drive-Wurzelordner (Standard: $DRIVE_FOLDER oder "Rezepte")
+  --from-local <dir>   Ordner mit <kategorie>/<slug>.md (Pflicht)
   --created-times <f>  Ausgabe von \`rclone lsjson -M -R --files-only <remote>:Rezepte/md\`:
                        übernimmt Anlage- (btime) und Änderungszeit aus Drive
   --owner <email>      Owner-E-Mail als created_by (Standard: ${DEFAULT_OWNER})
@@ -51,18 +47,11 @@ function categoryDirOf(recipesRoot: string, file: string): string | undefined {
   return parts.length > 1 ? parts[0] : undefined;
 }
 
-function rcloneCopy(src: string, dest: string): void {
-  const r = spawnSync("rclone", ["copy", src, dest], { stdio: "inherit" });
-  if (r.status !== 0) throw new Error(`rclone copy ${src} → ${dest} fehlgeschlagen (Code ${r.status}).`);
-}
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
       "from-local": { type: "string" },
-      "from-drive": { type: "boolean" },
-      "drive-remote": { type: "string" },
-      "drive-folder": { type: "string" },
       owner: { type: "string" },
       "created-times": { type: "string" },
       db: { type: "string" },
@@ -80,25 +69,12 @@ async function main(): Promise<void> {
   if (values.db) process.env.RECIPE_DB_PATH = resolve(values.db);
 
   const assetsDir = join(PROJECT_ROOT, "assets");
-  let recipesRoot: string;
-
-  if (values["from-drive"]) {
-    const remote = values["drive-remote"] ?? process.env.DRIVE_REMOTE ?? "drive";
-    const folder = values["drive-folder"] ?? process.env.DRIVE_FOLDER ?? "Rezepte";
-    const tmp = mkdtempSync(join(tmpdir(), "recipe-seed-"));
-    recipesRoot = join(tmp, "md");
-    console.error(`Hole ${remote}:${folder}/md → ${recipesRoot} …`);
-    rcloneCopy(`${remote}:${folder}/md`, recipesRoot);
-    // Assets direkt in den Bild-Ordner spiegeln (damit die App sie ausliefern kann).
-    console.error(`Hole ${remote}:${folder}/assets → ${assetsDir} …`);
-    try {
-      rcloneCopy(`${remote}:${folder}/assets`, assetsDir);
-    } catch (e) {
-      console.error(`  (Assets übersprungen: ${(e as Error).message})`);
-    }
-  } else {
-    recipesRoot = resolve(values["from-local"] ?? join(PROJECT_ROOT, "recipes"));
+  if (!values["from-local"]) {
+    printHelp();
+    process.exitCode = 1;
+    return;
   }
+  const recipesRoot = resolve(values["from-local"]);
 
   // Erst nach gesetztem RECIPE_DB_PATH importieren/aufrufen.
   const lib = await import("../core/services/library.ts");

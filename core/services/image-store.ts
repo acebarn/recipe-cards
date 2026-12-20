@@ -6,9 +6,17 @@ import type { Recipe } from "../model.ts";
 import { getProjectRoot } from "../paths.ts";
 import { generateRecipeImage } from "./gen-image.ts";
 import { setRecipeImage } from "./library.ts";
-import { enqueueUpsert } from "./sync-queue.ts";
 
 const IMG_EXT = ["jpg", "jpeg", "png", "webp"];
+
+/** Entfernt eine Bilddatei aus dem Asset-Ordner (nach dem Löschen eines Rezepts). */
+export function removeImageFile(filename: string): void {
+  // Nur ein schlichter Dateiname: Der Wert stammt aus der DB, soll aber nie aus
+  // dem Asset-Ordner herausführen können.
+  if (!/^[\w.-]+$/.test(filename) || filename.startsWith(".")) return;
+  const p = join(getProjectRoot(), "assets", filename);
+  if (existsSync(p)) rmSync(p);
+}
 
 /** Generiert das Bild synchron (für Aufrufer, die warten wollen). */
 export async function generateAndStoreImage(
@@ -26,10 +34,6 @@ export async function generateAndStoreImage(
   const filename = `${slug}.${ext}`;
   writeFileSync(join(dir, filename), buffer);
   setRecipeImage(slug, filename, { source: "cloudflare", mime: `image/${ext === "jpg" ? "jpeg" : ext}` });
-  // Drive-Spiegel nachziehen: Beim Import wird der Upsert eingereiht, bevor das
-  // Bild fertig ist – ohne diesen zweiten Upsert fehlten in Drive das Bild und
-  // ein bebildertes PDF (21 von 64 Rezepten waren davon betroffen).
-  enqueueUpsert(slug);
   return filename;
 }
 

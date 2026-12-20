@@ -55,7 +55,7 @@
   let scaledServings = $derived(r.servings ? formatQuantity(r.servings * scale) : null);
 
   const confirmDelete = (e: SubmitEvent) => {
-    if (!confirm(`„${r.title}" wirklich löschen? (auch aus Google Drive beim nächsten Sync)`)) {
+    if (!confirm(`„${r.title}" wirklich löschen? Das lässt sich nur über ein Backup rückgängig machen.`)) {
       e.preventDefault();
     }
   };

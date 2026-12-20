@@ -11,9 +11,9 @@ alles auf Deutsch. Englisch nur in `image_subject` (Prompt für die Bildgenerier
 
 ## Architektur in drei Sätzen
 
-**SQLite ist die Quelle der Wahrheit** (`library.db`, better-sqlite3, WAL). Google
-Drive ist ein *einseitiger* Backup-Mirror: der Sync-Worker schreibt Markdown + PDF
-dorthin (inkl. Lösch-Propagierung), liest aber nie zurück. Die App ist ein
+**SQLite ist die Quelle der Wahrheit** (`library.db`, better-sqlite3, WAL);
+gesichert wird über die HA-Backups, einen Drive-Spiegel gibt es seit 20.12. nicht
+mehr. Die App ist ein
 SvelteKit-Server (adapter-node); angemeldet wird mit dem Home-Assistant-Konto,
 Google nur noch für den Kalender. Externe Dienste
 sind Gemini (Import), Cloudflare Workers AI (Aquarell-Bilder), Typst (PDF-Karten), Bring
@@ -26,7 +26,7 @@ src/routes/        Seiten (Bibliothek, Rezept, /add, Inventar, Wochenplan,
 src/hooks.server.ts  Auth-Gate (Sitzungs-Cookie) + Worker-Start + Crash-Guard
 core/              Domänenlogik (Parser, Skalierung, Theming, Typst-Render)
 core/services/     DB + Migrationen, Bibliothek, Import(-Queue), Bilder, Bring,
-                   Kalender, Inventar, Drive-Sync, Nutzer, Statistik
+                   Kalender, Inventar, Nutzer/Sitzungen/HA-Anmeldung, Statistik
 scripts/           nur noch Wartungsläufe gegen die DB (seed, Backfills, Icons)
 templates/card.typ Typst-Layout der Rezeptkarte; fonts/ = gebündelte Jost
 schmackofatz/      das HA-Add-on (config.yaml, Dockerfile, run.sh, DOCS.md)
@@ -36,36 +36,28 @@ schmackofatz/      das HA-Add-on (config.yaml, Dockerfile, run.sh, DOCS.md)
 
 ### Speichermodell
 
-Drei Orte, klare Rollen:
+Zwei Orte, beide in `/data` des Add-ons und damit im HA-Backup (`backup: cold`):
 
 | Ort | Inhalt |
 |-----|--------|
 | SQLite `library.db` | Rezept doppelt: in Spalten (`ingredients_json`, `steps_json`, …) für UI/Suche **und** als `markdown_body` (Round-Trip-Original) |
 | `<projectRoot>/assets/` | die Aquarell-Bilder als Dateien — Typst greift beim Rendern darauf zu (im Add-on `/data/root/assets`) |
-| Drive `Rezepte/{md,pdf,assets}/` | einseitiger Backup-Spiegel |
 
 **In die DB** wird synchron im Request geschrieben (better-sqlite3 ist synchron):
-`insertRecipe` beim Import, `updateRecipe` beim Bearbeiten, `softDeleteRecipe`
-beim Löschen (setzt nur `deleted_at`). Bild und Schritt→Zutat-Zuordnung tröpfeln
-Sekunden später asynchron nach.
-
-**Nach Drive** nie direkt, immer über die Tabelle `sync_queue`: `enqueueUpsert`
-beim Import, Bearbeiten, Bild-Neugenerierung und nach der Bildablage
-(`image-store.ts`), `enqueueDelete` beim Löschen. Der Worker (`drive-sync.ts`)
-läuft nur mit `RECIPE_SYNC=1`, wird 200 ms nach jedem Schreibzugriff angestoßen
-und zusätzlich alle 30 s; er liest `markdown_body` frisch aus der DB, rendert das
-PDF neu und lädt md + pdf + Bild per rclone hoch. Fünf Fehlversuche → `error`.
-Löschen ist Drive-gesteuert: die soft-gelöschte Zeile bleibt liegen, bis rclone
-alle drei Dateien weg hat — erst dann `purgeRecipe`.
+`insertRecipe` beim Import, `updateRecipe` beim Bearbeiten, `deleteRecipe` beim
+Löschen — **endgültig**, samt Bild-Zeile; die Bilddatei entfernt
+`removeImageFile`. Bild und Schritt→Zutat-Zuordnung tröpfeln Sekunden später
+asynchron nach. Was dabei scheitert oder nach einer Wiederherstellung fehlt,
+zieht `startStepMappingBackfill()` (`step-map.ts`) im Hintergrund nach: ein
+Rezept alle 15 s, bei Gemini-Kontingent/Überlastung eine Stunde Pause, danach
+alle 6 h eine neue Runde.
 
 **PDFs werden nirgends dauerhaft gespeichert:** die Web-Ansicht rendert bei jedem
-Abruf frisch nach `tmp` und löscht sofort; der Sync-Worker rendert seine eigene
-Kopie für Drive.
+Abruf frisch nach `tmp` und löscht sofort.
 
-**Dominierend ist SQLite.** Drive wird im Betrieb *nie* gelesen — der einzige
-Rückweg ist der Seed (`scripts/seed-from-drive.ts`, im Add-on automatisch über
-`/config/restore/`). Die eigentliche Sicherung von DB *und* Bildern ist seit dem
-Umzug das HA-Backup (`backup: cold`).
+Der Notfallweg ohne HA-Backup ist `scripts/seed.ts` aus einer Kopie des früheren
+Drive-Spiegels (im Add-on automatisch über `/config/restore/`). Der alte Spiegel
+liegt als Archiv weiter in Drive `Rezepte/`, wird aber nicht mehr aktualisiert.
 
 ### Anmeldung
 
@@ -153,8 +145,6 @@ Der VPS ist seit Dezember abgebaut; die App läuft als lokales Add-on auf dem Pi
   weil client_id/Callback auf die ts.net-Adresse zeigen.
 - `AUTH_SECRET` erzeugt `run.sh` einmalig nach `/data/auth_secret` — geht er
   verloren, sind alle Bring-/Kalender-Verknüpfungen unlesbar.
-- rclone-Konfiguration: `/addon_configs/<repo>_schmackofatz/rclone.conf`
-  (im Container `/config`). Die geteilte rclone-client_id läuft 2026 aus.
 
 ## Bildgenerierung
 
@@ -199,7 +189,7 @@ deshalb `window.fetch` künstlich verzögern, statt einen langsamen Server zu ba
 
 ## Konventionen
 
-- **Migrationen sind append-only.** Neue mit nächster id (`013_…`) ans Ende von
+- **Migrationen sind append-only.** Neue mit nächster id (`014_…`) ans Ende von
   `core/services/migrations.ts` hängen — eingebettete SQL-Strings, bewusst keine
   losen `.sql`-Dateien (Vite kopiert sie nicht ins Bundle).
 - **Keine Tests im Projekt.** Änderungen werden über `npm run check`, `npm run build`
@@ -223,21 +213,18 @@ Erledigt: Telegram ausgebaut (`62b899d`), Anmeldung über HA statt Google
 Add-on (`b7009fc`). **Seit 19.12. installiert** als `b3e34050_schmackofatz`
 (Repository `b3e34050`), aus der Sicherung wiederhergestellt: 91 Rezepte /
 91 Bilder / 91 Originalzeiten. Über `svc:schmackofatz` im Tailnet
-erreichbar, HA-Login vom Handy (Mobilnetz) am 20.12. erfolgreich. Offen:
-Google- und Cloudflare-Optionen, Schritt→Zutat-Zuordnung, Drive-Spiegel
-(`drive_sync`, rclone.conf). Altes Add-on `local_recipe_bot` liegt noch gestoppt
-auf dem Pi.
-
-Noch offen: **`purgeRecipe()` räumt die `images`-Tabelle nicht mit ab** — beim
-endgültigen Löschen eines Rezepts bleiben Bild-Zeile und Asset-Datei liegen.
+erreichbar, HA-Login vom Handy (Mobilnetz) am 20.12. erfolgreich. Google- und
+Cloudflare-Optionen sind eingetragen (20.12.). Add-on 1.1.0 baut den Drive-Spiegel
+aus (Migration `013_drop_drive_sync`) und zieht die Schritt-Zuordnung selbst nach.
+Altes Add-on `local_recipe_bot` liegt noch gestoppt auf dem Pi.
 
 ## Offene Punkte
 
 - **App-Blockade — gefunden und behoben (06.09.).** Die App fror regelmäßig für
   *alle* Nutzer ein. Ursache waren synchrone Kindprozesse im einzigen
   Node-Event-Loop: `renderCard` rief Typst per `execFileSync` (durch die
-  Auto-Fit-Schleife bis zu 17 Läufe je Karte), der Drive-Sync-Worker rclone per
-  `spawnSync` (drei Netzaufrufe je Rezept). Am laufenden System gemessen: ein
+  Auto-Fit-Schleife bis zu 17 Läufe je Karte), der (inzwischen ausgebaute)
+  Drive-Sync-Worker rclone per `spawnSync` (drei Netzaufrufe je Rezept). Am laufenden System gemessen: ein
   einzelner Drive-Upsert blockierte die App **7,2 s**, nach der Umstellung auf
   `execFile` (asynchron, mit Timeout) **0,27 s**. Merke: **in diesem Projekt nie
   wieder `*Sync`-Kindprozesse im Serverpfad** — jeder davon legt die ganze App

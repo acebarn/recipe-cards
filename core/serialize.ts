@@ -1,5 +1,5 @@
 // Recipe-Meta → YAML-Frontmatter. Wird beim Backfill genutzt, um den
-// Markdown-Body (der nach Drive gespiegelt wird) an geänderte Metadaten
+// Markdown-Body (das Round-Trip-Original) an geänderte Metadaten
 // anzugleichen, ohne den eigentlichen Rezept-Text neu zu erzeugen.
 import { stringify } from "yaml";
 import type { RecipeMeta } from "./model.ts";

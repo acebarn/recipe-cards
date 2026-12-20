@@ -230,7 +230,7 @@ export function updateRecipe(
     input.recipe.steps,
     input.recipe.notes,
   );
-  // categoryDir erhalten, wenn der Aufrufer keinen neuen angibt (sonst ginge der Drive-Pfad verloren).
+  // categoryDir erhalten, wenn der Aufrufer keinen neuen angibt (sonst ginge die Ordnerzuordnung verloren).
   const categoryDir = input.categoryDir ?? existing.categoryDir;
   const cols = metaColumns({ ...input, slug, categoryDir }, blob, now);
   db.prepare(
@@ -269,8 +269,8 @@ export function upsertRecipeBySlug(input: RecipeInput): StoredRecipe {
 
 /**
  * Setzt Anlage- und Änderungszeit nachträglich — nur für die Wiederherstellung
- * aus dem Drive-Spiegel. Ohne das stünde jedes Rezept auf „jetzt", und die
- * „Neu"-Leiste zeigte die ganze Bibliothek.
+ * aus einer Kopie des früheren Drive-Spiegels. Ohne das stünde jedes Rezept
+ * auf „jetzt", und die „Neu"-Leiste zeigte die ganze Bibliothek.
  */
 export function restoreTimestamps(slug: string, createdAt: string, lastModified?: string): void {
   getDb()
@@ -281,25 +281,24 @@ export function restoreTimestamps(slug: string, createdAt: string, lastModified?
     .run({ slug, created_at: createdAt, last_modified: lastModified ?? null });
 }
 
-export interface DeletedRecipeRef {
-  slug: string;
-  categoryDir?: string;
-  imageFilename?: string;
-}
-
-/** Soft-Delete; gibt die für den Drive-Delete nötigen Pfade zurück. */
-export function softDeleteRecipe(slug: string): DeletedRecipeRef | null {
+/**
+ * Löscht ein Rezept endgültig samt Bild-Zuordnung und Suchindex. Liefert den
+ * Dateinamen des Bildes, damit der Aufrufer die Datei entfernen kann, oder null,
+ * wenn es das Rezept nicht gibt.
+ *
+ * Früher blieb die Zeile soft-gelöscht liegen, bis der Drive-Spiegel aufgeräumt
+ * hatte. Seit es den Spiegel nicht mehr gibt, ist das HA-Backup der Rückweg.
+ */
+export function deleteRecipe(slug: string): { imageFilename?: string } | null {
   const db = getDb();
   const existing = getRecipeBySlug(slug);
   if (!existing) return null;
-  db.prepare("UPDATE recipes SET deleted_at = ? WHERE id = ?").run(new Date().toISOString(), existing.id);
-  db.prepare("DELETE FROM recipes_fts WHERE rowid = ?").run(existing.id);
-  return { slug: existing.slug, categoryDir: existing.categoryDir, imageFilename: existing.imageFilename };
-}
-
-/** Endgültiges Entfernen einer soft-gelöschten Zeile (nach erfolgreichem Drive-Delete). */
-export function purgeRecipe(slug: string): void {
-  getDb().prepare("DELETE FROM recipes WHERE slug = ? AND deleted_at IS NOT NULL").run(slug);
+  db.transaction(() => {
+    db.prepare("DELETE FROM recipes_fts WHERE rowid = ?").run(existing.id);
+    db.prepare("DELETE FROM images WHERE recipe_slug = ?").run(slug);
+    db.prepare("DELETE FROM recipes WHERE id = ?").run(existing.id);
+  })();
+  return { imageFilename: existing.imageFilename };
 }
 
 /** Exakte Schritt→Zutat-Zuordnung setzen (M3); überschreibt die bisherige. */
@@ -354,7 +353,7 @@ export function listRecipes(): StoredRecipe[] {
 }
 
 /**
- * Passenden Drive-Ordner (category_dir) für eine Kategorie ableiten: bevorzugt den
+ * Passenden Kategorie-Ordner (category_dir) für eine Kategorie ableiten: bevorzugt den
  * eines bestehenden Rezepts derselben Kategorie (z.B. "3 backen"), sonst die
  * Kategorie selbst. Für neu angelegte Rezepte.
  */

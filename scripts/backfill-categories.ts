@@ -1,13 +1,12 @@
 // Einmaliger Backfill: ordnet bestehende Rezepte dem neuen gang-/kursbasierten
 // Kategorie-Schema zu. Aktualisiert category + category_dir (= Key) und das
-// markdown_body-Frontmatter (Drive-Mirror) und stößt den Drive-Sync an.
+// markdown_body-Frontmatter (Round-Trip-Original).
 //
 // Lauf: node scripts/backfill-categories.ts          (dry-run)
 //       node scripts/backfill-categories.ts --write  (schreibt)
 import { CATEGORY_LABELS } from "../core/category.ts";
 import { rebuildMarkdown } from "../core/serialize.ts";
 import { getRecipeBySlug, listRecipes, updateRecipe } from "../core/services/library.ts";
-import { enqueueUpsert } from "../core/services/sync-queue.ts";
 
 const MAP: Record<string, string> = {
   "allgaeuer-kaesespaetzle": "hauptgerichte",
@@ -78,7 +77,6 @@ for (const [slug, key] of Object.entries(MAP)) {
     categoryDir: key,
     stepIngredients: r.stepIngredients, // erhalten (sonst würde das M3-Mapping gelöscht)
   });
-  enqueueUpsert(slug);
 }
 
-console.log(`\n${changed} Rezept(e) ${write ? "aktualisiert + Drive-Sync angestoßen" : "würden geändert (dry-run; mit --write ausführen)"}.`);
+console.log(`\n${changed} Rezept(e) ${write ? "aktualisiert" : "würden geändert (dry-run; mit --write ausführen)"}.`);
