@@ -158,6 +158,34 @@ h3 {
   background: rgba(255, 255, 255, 0.14);
   border-color: #fff;
 }
+/* Hinzufügen ist mit Abstand die häufigste Aktion: volle gelbe Fläche, damit
+   sie sich von den Umriss-Pills und dem roten Abmelden abhebt. */
+.app-header .navbtn.add {
+  background: var(--yellow);
+  border-color: var(--yellow);
+  color: var(--ink);
+  font-weight: 700;
+}
+.app-header .navbtn.add:hover {
+  background: #ffd43a;
+  border-color: #ffd43a;
+}
+/* Mobil steht derselbe Knopf als „+" immer sichtbar neben dem Burger. */
+.app-header .add-quick {
+  display: none;
+  margin-left: auto;
+  width: 2.6rem;
+  height: 2.6rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius);
+  background: var(--yellow);
+  color: var(--ink);
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1;
+  flex: none;
+}
 /* Abmelden ist ein POST-Formular; für das Flex-Layout zählt nur der Knopf. */
 .app-header .logout-form {
   display: contents;
@@ -203,6 +231,10 @@ h3 {
     height: 26px;
   }
   .app-header .burger {
+    display: inline-flex;
+    margin-left: 0;
+  }
+  .app-header .add-quick {
     display: inline-flex;
   }
   /* Nav als ausfahrendes Dropdown auf eigener, voller Zeile */

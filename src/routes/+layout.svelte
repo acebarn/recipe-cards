@@ -34,6 +34,8 @@
     <span class="wordmark">SCHMACKOFATZ</span>
   </a>
   {#if data.user && data.user.status === "approved"}
+    <!-- Hinzufügen ist die meistgenutzte Funktion: mobil nicht hinter dem Burger verstecken. -->
+    <a class="add-quick" href="/add" aria-label="Rezept hinzufügen" onclick={close}>+</a>
     <button
       class="burger"
       aria-label="Menü"
@@ -44,6 +46,7 @@
     </button>
     <nav class="nav" class:open={menuOpen}>
       <div class="nav-actions">
+        <a class="navbtn add" href="/add" onclick={close}>+ Hinzufügen</a>
         <a class="navbtn" href="/restefest" onclick={close}>🥕 Restefest</a>
         <a class="navbtn" href="/einkaufsliste" onclick={close}>🛒 Einkaufsliste</a>
         {#if data.inventoryEnabled}
@@ -51,7 +54,6 @@
         {/if}
         <a class="navbtn" href="/wochenplan" onclick={close}>📅 Wochenplan</a>
         <a class="navbtn" href="/statistik" onclick={close}>📊 Statistik</a>
-        <a class="navbtn" href="/add" onclick={close}>+ Hinzufügen</a>
         <a class="navbtn" href="/feedback" onclick={close}>💬 Rückmeldung</a>
         <a class="navbtn" href="/einstellungen" onclick={close}>⚙️ Einstellungen</a>
       </div>
