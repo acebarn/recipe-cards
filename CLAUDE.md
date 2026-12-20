@@ -143,7 +143,14 @@ Der VPS ist seit Dezember abgebaut; die App läuft als lokales Add-on auf dem Pi
   `templates/` und `fonts/` bei jedem Start frisch hinein.
 - **Erreichbarkeit:** Das Add-on öffnet Port 3000 am Host; das vorhandene
   Tailscale-Add-on veröffentlicht ihn als Tailscale Service `svc:schmackofatz`
-  (HTTPS). Kein eigenes tailscaled im Container.
+  (HTTPS). Kein eigenes tailscaled im Container. Zwei Fallen beim Einrichten:
+  Die Ports der Service-Definition in der Konsole müssen **genau `tcp:443`**
+  sein (sonst „some required ports are missing"), und Services brauchen einen
+  **eigenen Grant** — `{"src":["autogroup:member"],"dst":["svc:schmackofatz"],"ip":["tcp:443"]}`.
+- **Clients brauchen aktives Tailscale, auch zu Hause** — die App und die
+  HA-Anmeldeseite liegen beide nur im Tailnet. Ein LAN-Zugang über
+  `http://192.168.1.93:3000` liefert zwar die Seite, der Login scheitert aber,
+  weil client_id/Callback auf die ts.net-Adresse zeigen.
 - `AUTH_SECRET` erzeugt `run.sh` einmalig nach `/data/auth_secret` — geht er
   verloren, sind alle Bring-/Kalender-Verknüpfungen unlesbar.
 - rclone-Konfiguration: `/addon_configs/<repo>_schmackofatz/rclone.conf`
@@ -215,9 +222,9 @@ Erledigt: Telegram ausgebaut (`62b899d`), Anmeldung über HA statt Google
 (`e828e73`), Seed nimmt Slug aus dem Dateinamen und Zeiten aus Drive (`a091f6e`),
 Add-on (`b7009fc`). **Seit 19.12. installiert** als `b3e34050_schmackofatz`
 (Repository `b3e34050`), aus der Sicherung wiederhergestellt: 91 Rezepte /
-91 Bilder / 91 Originalzeiten. Das Tailscale-Add-on bietet `svc:schmackofatz`
-(→ `http://127.0.0.1:3000`) an. Offen: Service-Freigabe in der Tailscale-Konsole,
-Google- und Cloudflare-Optionen, echter Login-Test vom Handy, Drive-Spiegel
+91 Bilder / 91 Originalzeiten. Über `svc:schmackofatz` im Tailnet
+erreichbar, HA-Login vom Handy (Mobilnetz) am 20.12. erfolgreich. Offen:
+Google- und Cloudflare-Optionen, Schritt→Zutat-Zuordnung, Drive-Spiegel
 (`drive_sync`, rclone.conf). Altes Add-on `local_recipe_bot` liegt noch gestoppt
 auf dem Pi.
 
