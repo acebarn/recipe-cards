@@ -1,6 +1,6 @@
 name: SCHMACKOFATZ
 slug: schmackofatz
-version: "1.1.0"
+version: "1.1.1"
 description: Rezeptbibliothek des Haushalts im Bauhaus-Stil — Anmeldung mit dem Home-Assistant-Konto.
 url: https://github.com/acebarn/recipe-cards
 arch:
